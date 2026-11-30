@@ -19,6 +19,7 @@ iPhone game capturing the joy of CS:GO surfing. Owner: Jeffry (knows CS surf wel
   - Pick a level: `LVL=2 node -r ./verifier/lvl.js verifier/sim.js index.html` (default level 1)
 - verifier/golden.js: golden replay regression (`check` must pass before committing refactors, input or stage changes. For an INTENTIONAL physics change, `check` will fail by design: re-run `record`, regenerate racers, and log it in verifier/README.md. A playtest build may be pushed with goldens stale if README says so; re-record before the next normal commit).
 - tools/: one-off analysis scripts (air-strafe-gain.js, fall-map.js = where bots fall + no-air-control test, checkpoint-splits.js). Same usage as the verifier.
+- docs/surf-map-notes.md (what makes surf maps interesting, from real map data), docs/surf-remix-todo.md (the four remix stages: results, todos, proposals), tools/import-surf.js and tools/gen-surf-remix.js.
 - docs/stage-transit.md, docs/stage-ink.md: the two new stages (look decisions, rules learned, open items). tools/shots/: render checks.
 - docs/roadmap.md: current state, next steps, open questions. Read it first.
 - docs/decisions.md: decisions, measurements, feature plan, art direction. Read it before proposing design changes.
