@@ -51,7 +51,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #216 2026-11-30 01:40</div>
+<div id="build">build #217 2026-11-30 03:12</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -179,6 +179,58 @@ function makeRamp(sx, oy, sz, h0, L, k, W, H, sec, tex, side, C = 0, sl = null) 
 // half-width wd along the axis. The ride starts phi rad before the bottom (a quarter-pipe you drop onto), goes 'turns' full circles
 // (axis shift 'pitch' per rad separates the turns, so a loop is a corkscrew) and leaves phi2 rad past the bottom as a launch.
 // The surface normal is radial, so contact is the same push-out + normal clip as a ramp face. Needs v^2 >= g R at the top of a vertical loop.
+
+// ---------- Mesh maps (imported Source maps): exact triangles. Surf-angle triangles are ramps (contactN: auto-push, strafing), the rest are solid walls, floors and ceilings.
+// Contact is two-sided (you are pushed out to the side you came from) and swept, so a fast rider cannot pass through a thin wall between ticks.
+const MESH = { on: false, tri: [], grid: new Map(), cs: 512, stamp: 0, minY: 0 };
+function buildMesh(m) {
+  MESH.on = !!m; MESH.tri.length = 0; MESH.grid.clear(); if (!m) return;
+  const V = m.v, T = m.t, cs = MESH.cs, r = 64; let minY = Infinity;
+  for (let i = 0; i < T.length; i += 3) {
+    const a = T[i] * 3, b = T[i + 1] * 3, c = T[i + 2] * 3, A = [V[a], V[a + 1], V[a + 2]], B = [V[b], V[b + 1], V[b + 2]], C = [V[c], V[c + 1], V[c + 2]];
+    const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+    let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]; const len = dhypot(n[0], n[1], n[2]); if (len < 1e-6) continue;
+    n = [n[0] / len, n[1] / len, n[2] / len];
+    const t = { A, B, C, n, d: n[0] * A[0] + n[1] * A[1] + n[2] * A[2], s: 0 }, id = MESH.tri.length; MESH.tri.push(t);
+    minY = Math.min(minY, A[1], B[1], C[1]);
+    const lo = [0, 1, 2].map(k => Math.floor((Math.min(A[k], B[k], C[k]) - r) / cs)), hi = [0, 1, 2].map(k => Math.floor((Math.max(A[k], B[k], C[k]) + r) / cs));
+    for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) { const k = x + ',' + y + ',' + z; let l = MESH.grid.get(k); if (!l) MESH.grid.set(k, l = []); l.push(id); }
+  }
+  MESH.minY = minY;
+}
+function closestOnTri(t, p) { // Ericson, Real-Time Collision Detection 5.1.5
+  const a = t.A, b = t.B, c = t.C, ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+  const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const d1 = dot(ab, ap), d2 = dot(ac, ap); if (d1 <= 0 && d2 <= 0) return a;
+  const bp = [p[0] - b[0], p[1] - b[1], p[2] - b[2]], d3 = dot(ab, bp), d4 = dot(ac, bp); if (d3 >= 0 && d4 <= d3) return b;
+  const vc = d1 * d4 - d3 * d2; if (vc <= 0 && d1 >= 0 && d3 <= 0) { const v = d1 / (d1 - d3); return [a[0] + ab[0] * v, a[1] + ab[1] * v, a[2] + ab[2] * v]; }
+  const cp = [p[0] - c[0], p[1] - c[1], p[2] - c[2]], d5 = dot(ab, cp), d6 = dot(ac, cp); if (d6 >= 0 && d5 <= d6) return c;
+  const vb = d5 * d2 - d1 * d6; if (vb <= 0 && d2 >= 0 && d6 <= 0) { const w = d2 / (d2 - d6); return [a[0] + ac[0] * w, a[1] + ac[1] * w, a[2] + ac[2] * w]; }
+  const va = d3 * d6 - d5 * d4; if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return [b[0] + (c[0] - b[0]) * w, b[1] + (c[1] - b[1]) * w, b[2] + (c[2] - b[2]) * w]; }
+  const den = 1 / (va + vb + vc), v = vb * den, w = vc * den; return [a[0] + ab[0] * v + ac[0] * w, a[1] + ab[1] * v + ac[1] * w, a[2] + ab[2] * v + ac[2] * w];
+}
+function meshContact() {
+  const r = P.r, cs = MESH.cs, p1 = [pos.x, pos.y, pos.z], p0 = [pos.x - vel.x * P.dt, pos.y - vel.y * P.dt, pos.z - vel.z * P.dt];
+  const lo = [0, 1, 2].map(k => Math.floor((Math.min(p0[k], p1[k]) - r) / cs)), hi = [0, 1, 2].map(k => Math.floor((Math.max(p0[k], p1[k]) + r) / cs)), st = ++MESH.stamp;
+  for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) {
+    const l = MESH.grid.get(x + ',' + y + ',' + z); if (!l) continue;
+    for (const id of l) {
+      const t = MESH.tri[id]; if (t.s === st) continue; t.s = st; const n = t.n;
+      let p = [pos.x, pos.y, pos.z];
+      const sA = n[0] * p0[0] + n[1] * p0[1] + n[2] * p0[2] - t.d, sB = n[0] * p[0] + n[1] * p[1] + n[2] * p[2] - t.d;
+      if (sA * sB < 0 && (sA > r * 0.5 || sA < -r * 0.5)) { // crossed the plane this tick: back up to where it crossed, on the side you came from
+        const f = sA / (sA - sB), q = [p0[0] + (p[0] - p0[0]) * f, p0[1] + (p[1] - p0[1]) * f, p0[2] + (p[2] - p0[2]) * f], c = closestOnTri(t, q);
+        if (dhypot(c[0] - q[0], c[1] - q[1], c[2] - q[2]) < 1) { const sd = sA > 0 ? 1 : -1; pos.set(q[0] + n[0] * sd * r, q[1] + n[1] * sd * r, q[2] + n[2] * sd * r); p = [pos.x, pos.y, pos.z]; }
+      } else if (sB >= r || sB <= -r) continue;
+      const c = closestOnTri(t, p), dx = p[0] - c[0], dy = p[1] - c[1], dz = p[2] - c[2], dd = dhypot(dx, dy, dz);
+      if (dd >= r) continue;
+      const sd = (sA !== 0 ? sA : sB) >= 0 ? 1 : -1, m = dd > 1e-6 ? [dx / dd, dy / dd, dz / dd] : [n[0] * sd, n[1] * sd, n[2] * sd], push = r - dd;
+      pos.x += m[0] * push; pos.y += m[1] * push; pos.z += m[2] * push;
+      const bn = vel.x * m[0] + vel.y * m[1] + vel.z * m[2]; if (bn < 0) { vel.x -= m[0] * bn; vel.y -= m[1] * bn; vel.z -= m[2] * bn; }
+      const fy = n[1] * sd; if (fy > 0.0262 && fy <= 0.7) { const fn = [n[0] * sd, fy, n[2] * sd]; if (!contactN && bn < -40) squash = Math.min(0.22, -bn / 1800); contactN = fn; contactTube = false; contactTicks = 8; } // a surf face (judged by the face, not by an edge you graze)
+    }
+  }
+}
 const TAU = Math.PI * 2;
 function makeLoop(x, y, z, h, o, sec, tex, side) {
   const R = o.R, wd = o.W || 600, phi = o.phi ?? 1.0, phi2 = o.phi2 ?? (o.bank ? 0 : 0.3), turns = o.turns ?? 1, bank = (o.bank || 0) * Math.PI / 180;
@@ -212,8 +264,8 @@ function face(r, sd, y, L) { // signed distance to face sd (+1 right, -1 left) a
   const f = sd * L.v / r.W + (y - r.oy - zOf(r, L.u)) / r.H - 1;
   FACE.d = f / len; FACE.n = [gx / len, gy / len, gz / len]; return FACE;
 }
-const ramps = [], checkpoints = [], rings = [];
-let fin, stageMeta = {};
+const ramps = [], checkpoints = [], rings = [], walls = [], zones = [];
+let fin, stageMeta = {}, floorY = 0;
 const STAGE_META = {
   1: { music: 'salt', pull: 0.3, fall: 0.5, riskRings: [ // risk hoops: small, worth +200 (+50% dead centre); sit outside and inside the safe line, so you pick them by where you leave the ramp
     { piece: 13, d: 1850, s: -700, y: 40, R: 190, boost: 200 },
@@ -412,18 +464,23 @@ function buildCourse(S, meta) {
       // a loop entry defaults to rider height (mid-face of the previous ramp); a ramp after a tube puts its mid-face where the exit launch arrives
       y = prev.ey - (p.drop ?? (p.loop ? 20 - 0.42 * prev.H : prev.tube ? 0.5 * (p.W ?? W) * 1.25 + 380 : 190));
       tex += gap;
-      if (p.cp) checkpoints.push(ramps.length);
+      if (p.cp || p.stage) checkpoints.push(ramps.length);
     }
+    if (p.side) side = p.side; // explicit face side (+1 right, -1 left): free-placed ramps from imported maps
+    if (p.at) { x = p.at[0]; y = p.at[1]; z = p.at[2]; h = (p.at[3] || 0) * Math.PI / 180; } // at: [x, base y, z, heading deg]: place this piece freely instead of chaining it to the previous one
     if (p.W) W = p.W;
     if (p.hue !== undefined) hue = p.hue;
     let L = p.L, k = 0;
-    if (p.turn) { L = p.turn * Math.PI / 180 * p.R; k = -side / p.R; } // banked: always turn toward the face you're riding
+    if (p.turn) { L = p.turn * Math.PI / 180 * p.R; k = (p.away ? side : -side) / p.R; } // away: bend away from the face (a convex face) // banked: always turn toward the face you're riding
     if (p.loop) { const lp = makeLoop(x, y, z, h, p.loop, i, tex, side); ramps.push(lp); tex += lp.tube.sweep * p.loop.R; }
     else { const sg = (p.s0 !== undefined || p.s1 !== undefined) ? [p.s0 ?? SLOPE, p.s1 ?? SLOPE] : null; ramps.push(makeRamp(x, y, z, h, L, k, W, W * (p.hr || 1.25), i, tex, side, sg ? (p.C ?? -(sg[0] + sg[1]) / 2 * L) : (p.C || 0), sg)); /* hr: face height / half-width, default 1.25 (about 51 deg); lower = a flatter ramp (editor slider) */ tex += L; }
-    ramps[ramps.length - 1].hue = hue; if (p.half && !p.loop) ramps[ramps.length - 1].half = side; // half: single-sided ramp, only the face you ride exists (the other side is open air)
+    ramps[ramps.length - 1].hue = hue; if (p.half && !p.loop) ramps[ramps.length - 1].half = side; if (p.stage) ramps[ramps.length - 1].stage = true; if (p.aux) ramps[ramps.length - 1].aux = true; if (p.exit) ramps[ramps.length - 1].exit = true; // stage: first piece of a stage (a checkpoint); exit: flying off its far end teleports you to the next stage // half: single-sided ramp, only the face you ride exists (the other side is open air)
     // rings sit in the flight just before this piece, placed from the previous piece's end: d ahead, s to the right, y above its end height
     const allRings = (p.rings || []).concat((stageMeta.riskRings || []).filter(q => q.piece === i));
-    if (allRings.length && prevEnd) for (const q of allRings) {
+    if (allRings.length) for (const q of allRings) {
+      if (q.at) { const hh = (q.h || 0) * Math.PI / 180, dd = dirOf(hh), dip = (q.dip || 0) * Math.PI / 180, c = dcos(dip); // free ring: at [x, y, z], facing heading h (deg)
+        rings.push({ x: q.at[0], y: q.at[1], z: q.at[2], nx: dd[0] * c, ny: -dsin(dip), nz: dd[2] * c, R: q.R || 260, kind: q.kind || 'hoop', boost: q.boost ?? 120, min: q.min || 0, theme: q.theme ?? 0, ramp: i, hit: false }); continue; }
+      if (!prevEnd) continue;
       const dir = dirOf(prevEnd.h1), right = rightOf(prevEnd.h1), dip = (q.dip || 0) * Math.PI / 180, c = dcos(dip);
       const lane = q.s ?? prevEnd.side * 0.5 * prevEnd.W; // default lane: where the rider flies, mid-face of the previous ramp
       rings.push({ x: prevEnd.ex + dir[0] * q.d + right[0] * lane, y: prevEnd.ey + (q.y || 0), z: prevEnd.ez + dir[2] * q.d + right[2] * lane,
@@ -437,10 +494,20 @@ function buildCourse(S, meta) {
     }
     fin = { x: 0, z: 0, h: 0, dir: [0, 0, -1], right: [1, 0, 0], y: -1e7, u0: 1e7, u1: 1e7 + 1, half: 1 }; return;
   }
+  if (ramps.some(r => r.stage)) { // stages: each ramp knows its stage's first and last index (contact, falls and the exit teleport stay inside the stage)
+    let e = ramps.length - 1; for (let i = ramps.length - 1; i >= 0; i--) { ramps[i].stEnd = e; if (ramps[i].stage || i === 0) e = i - 1; }
+    let s0 = 0; for (let i = 0; i < ramps.length; i++) { if (ramps[i].stage) s0 = i; ramps[i].stSt = s0; }
+    for (const r of ramps) { let m = Infinity; for (let i = r.stSt; i <= r.stEnd; i++) m = Math.min(m, ramps[i].oy, ramps[i].ey ?? Infinity); r.stMin = m; } // the stage's lowest base: below it (900 slack) you have fallen
+  }
+  zones.length = 0; for (const q of (stageMeta.zones || [])) zones.push({ b: q.b, go: q.go, to: q.to, st: q.st ?? -1 }); // trigger boxes [x0, y0, z0, x1, y1, z1] (game axes): go 'fail' (back to the stage start), 'next' (the next stage), 'finish'; st: only active in that stage (index of its first ramp)
+  buildMesh(stageMeta.mesh); floorY = Infinity; if (MESH.on) floorY = MESH.minY; else for (const r of ramps) floorY = Math.min(floorY, r.oy, r.ey ?? Infinity);
+  walls.length = 0; // solid boxes (walls, gates, walls with holes): { x, y, z centre, w, h, d full sizes, r heading deg }; d runs along the heading
+  for (const b of (stageMeta.walls || [])) { const a = (b.r || 0) * Math.PI / 180; walls.push({ x: b.x, y: b.y, z: b.z, hx: b.w / 2, hy: b.h / 2, hz: b.d / 2, c: dcos(a), s: dsin(a), col: b.col }); }
   const last = ramps[ramps.length - 1];
   fin = { x: last.ex, z: last.ez, h: last.h1, dir: dirOf(last.h1), right: rightOf(last.h1),
           y: last.ey - FIN_DROP, u0: FIN_GAP, u1: FIN_GAP + 5000, half: 1300,
-          cu: FIN_GAP + 5000 * 0.45, cv: -1300 * 0.35, cr: 560, ch: 7000 }; // cu, cv, cr, ch: the column of light over the pad (centre along / across the pad, radius, height). Flying through it finishes the run, no landing needed.
+          cu: FIN_GAP + 5000 * 0.45, cv: -1300 * 0.35, cr: 560, ch: 7000 };
+  if (stageMeta.dsts) { fin.u0 = 1e12; fin.u1 = 1e12; fin.cr = 0; } // destination maps finish through a teleport zone (to: 'finish'), never on a pad // cu, cv, cr, ch: the column of light over the pad (centre along / across the pad, radius, height). Flying through it finishes the run, no landing needed.
 }
 buildCourse(globalThis.SURF_STAGE || STAGES[globalThis.SURF_LEVEL] || STAGES[1], globalThis.SURF_STAGE ? null : STAGE_META[globalThis.SURF_LEVEL]); // SURF_STAGE: stage data from tools / the editor / #custom
 // Sim state. Input arrives only through cmd, consumed once per tick: turn = yaw radians accumulated since the last tick,
@@ -452,8 +519,17 @@ const cmd = { turn: 0, touch: 0, key: 0, pitch: 0, boost: 0 }; // boost: 1 = dou
 // Rocket: a double tap lights it. Thrust along your velocity, shaped u^2(1-u) over rocketTicks (slow start, builds fast, fades); rocketPeak = peak accel (u/s^2); total gain about rocketPeak * 1.97 u/s. One use per rocketCD ticks = 20 s (counted from the trigger).
 const rocket = { t: -1, cd: 0 }; // t: tick into the burn (-1 = off), cd: ticks until it can be lit again
 const PITCH_G = 0.35; // full lean = a sideways pull worth this fraction of gravity
+let gateN = 0; // route gates passed in this stage (a stage's exit only counts once all of them are passed, in order)
+let curDst = 0; // destination maps (imported Source maps): the stage you are in = the destination you last arrived at
+function gatesOf(k) { return (stageMeta.gates || []).filter(g => (g.st ?? stageMeta.dst0 ?? 0) === k); }
+function spawnAtDst(k) { // a destination: { x, y, z, h (heading deg), v (forward speed, default 600), lift }: you appear there and drop onto the ramps below
+  const D = stageMeta.dsts[k], hh = (D.h || 0) * Math.PI / 180, dd = dirOf(hh), sv = D.v ?? 600;
+  pos.set(D.x, D.y + (D.lift || 0), D.z); vel.set(dd[0] * sv, D.lift ? 450 : 0, dd[2] * sv); yaw = hh; curDst = k; gateN = 0; // lift: a small hop out of a spawn room (the snail cannot walk over a lip) lastTouched = 0; contactN = null; contactTicks = 0; stuckTicks = 0; rocket.t = -1;
+  for (const g of rings) { g.hit = false; g.cool = 0; }
+}
 function spawnOn(i) { // ridge top of ramp i, a hair onto the face you'll ride
   rocket.t = -1;
+  if (stageMeta.dsts) { if (i === 0) { curDst = stageMeta.dst0 || 0; cpRamp = 0; } spawnAtDst(curDst); return; } // destination maps: a restart goes to the first stage, a fall back to the current one
   if (stageMeta.park) { // park: start on the wall just under the lip and slide down it
     const x = 0, z = 5650, n = parkNormal(x, z);
     pos.set(x + n[0] * 40, parkH(x, z) + 40, z + n[2] * 40); vel.set(0, 0, -300); yaw = 0; lastTouched = 0; contactN = null; contactTicks = 0; parkTicks = 0;
@@ -561,7 +637,7 @@ function parkCarve() { // on the surface: velocity swings toward where you face 
 // you can cover the distance to its footprint in the time it takes to drop to its level. Flying over it, or flying a long arc at it, both count.
 function aboveRampAhead() {
   const hs = dhypot(vel.x, vel.z), vd = -vel.y;
-  for (let i = Math.max(0, lastTouched - 1), i1 = Math.min(ramps.length - 1, lastTouched + 12); i <= i1; i++) {
+  for (let i = Math.max(ramps[lastTouched].stSt ?? 0, lastTouched - 1), i1 = Math.min(ramps.length - 1, lastTouched + 12, ramps[lastTouched].stEnd ?? Infinity); i <= i1; i++) {
     const r = ramps[i], base = r.tube ? r.oy : Math.min(r.oy, r.ey), dy = pos.y - base;
     if (dy < -900) continue;
     const t = dy > 0 ? (vd + Math.sqrt(Math.max(0, vd * vd + 2 * P.g * dy))) / P.g : 0, reach = hs * Math.max(0, t) * 1.3 + 800; // 1.3: leaning nose up stretches an arc by about a third
@@ -630,7 +706,7 @@ function step() {
     }
   }
 
-  const i0 = Math.max(0, lastTouched - 1), i1 = Math.min(ramps.length - 1, lastTouched + 10); // wide window: a fast rider can skip several pieces and still land on a lower one
+  const rL = ramps[lastTouched], i0 = Math.max(rL.stSt ?? 0, lastTouched - (stageMeta.back || 1)), i1 = Math.min(ramps.length - 1, lastTouched + (stageMeta.ahead || 10), rL.stEnd ?? Infinity); // wide window: a fast rider can skip several pieces and still land on a lower one; staged maps: only this stage's ramps (back: how far behind, for free-placed pairs ridden in any order)
   for (let i = i0; i <= i1; i++) {
     const r = ramps[i];
     if (r.tube) { tubeContact(r.tube, i); continue; }
@@ -647,12 +723,32 @@ function step() {
         if (bn < 0) { vel.x -= n[0] * bn; vel.y -= n[1] * bn; vel.z -= n[2] * bn; }
         if (!contactN && bn < -40) squash = Math.min(0.22, -bn / 1800); // touchdown
         contactN = n; contactTube = false; contactTicks = 8;
-        if (i > lastTouched) lastTouched = i;
+        if (i > lastTouched && !r.aux) lastTouched = i; // aux: a surface you can ride that is not part of the route (other faces, side paths)
       }
     }
   }
+  if (MESH.on) meshContact();
+  for (const b of walls) { // solid walls: push out of the box, lose the speed into it (no grip: walls are not ramps)
+    const dx = pos.x - b.x, dy = pos.y - b.y, dz = pos.z - b.z, lx = dx * b.c - dz * b.s, lz = -dx * b.s - dz * b.c;
+    if (Math.abs(lx) > b.hx + P.r || Math.abs(dy) > b.hy + P.r || Math.abs(lz) > b.hz + P.r) continue;
+    const qx = Math.max(-b.hx, Math.min(b.hx, lx)), qy = Math.max(-b.hy, Math.min(b.hy, dy)), qz = Math.max(-b.hz, Math.min(b.hz, lz));
+    let ex = lx - qx, ey = dy - qy, ez = lz - qz, dd = dhypot(ex, ey, ez), push;
+    if (dd > 1e-6) { if (dd >= P.r) continue; ex /= dd; ey /= dd; ez /= dd; push = P.r - dd; }
+    else { const px = b.hx - Math.abs(lx), py = b.hy - Math.abs(dy), pz = b.hz - Math.abs(lz); ex = ey = ez = 0; if (px <= py && px <= pz) { ex = Math.sign(lx) || 1; push = px + P.r; } else if (py <= pz) { ey = Math.sign(dy) || 1; push = py + P.r; } else { ez = Math.sign(lz) || 1; push = pz + P.r; } }
+    const nx = ex * b.c - ez * b.s, nz = -ex * b.s - ez * b.c, ny = ey;
+    pos.x += nx * push; pos.y += ny * push; pos.z += nz * push;
+    const bn = vel.x * nx + vel.y * ny + vel.z * nz; if (bn < 0) { vel.x -= nx * bn; vel.y -= ny * bn; vel.z -= nz * bn; }
+  }
   if (stageMeta.park) parkContact();
   if (nextCp < checkpoints.length && lastTouched >= checkpoints[nextCp]) { cpRamp = checkpoints[nextCp]; nextCp++; onCheckpoint(); }
+  if (stageMeta.pushes) for (const q of stageMeta.pushes) { const b = q.b; if (pos.x < b[0] || pos.x > b[3] || pos.y < b[1] || pos.y > b[4] || pos.z < b[2] || pos.z > b[5]) continue; // boosters (Source trigger_push): inside, your speed along the push is raised to its speed
+    const d = q.d, a = vel.x * d[0] + vel.y * d[1] + vel.z * d[2]; if (a < q.v) { const k = q.v - a; vel.x += d[0] * k; vel.y += d[1] * k; vel.z += d[2] * k; } }
+  if (stageMeta.gates) { const gs = gatesOf(curDst); if (gateN < gs.length) { const b = gs[gateN].b; if (pos.x >= b[0] && pos.x <= b[3] && pos.y >= b[1] && pos.y <= b[4] && pos.z >= b[2] && pos.z <= b[5]) { gateN++; if (typeof onGate === 'function') onGate(gateN, gs.length); } } }
+  for (const q of zones) { const b = q.b; if (pos.x < b[0] || pos.x > b[3] || pos.y < b[1] || pos.y > b[4] || pos.z < b[2] || pos.z > b[5]) continue; if (q.st >= 0 && (stageMeta.dsts ? curDst : (rL.stSt ?? 0)) !== q.st) continue; // st: only active in that stage (destination maps: the destination you are in)
+    if (q.to !== undefined && stageMeta.gates && gateN < gatesOf(curDst).length && q.to !== curDst) continue; // exits are shut until you have passed this stage's gates
+    if (q.to !== undefined) { if (q.to === 'finish') { finish(); return; } if (q.to === curDst) { fail(); return; } curDst = q.to; cpRamp = 1; if (typeof onStage === 'function') onStage(q.to); spawnAtDst(q.to); return; } // a teleport to destination k: your own stage's start = a fall, another = a new stage
+    if (q.go === 'fail') { fail(); return; } if (q.go === 'finish') { finish(); return; } if (q.go === 'next') { const j = (rL.stEnd ?? lastTouched) + 1; if (j < ramps.length) { spawnOn(j); return; } finish(); return; } }
+  if (rL.exit) { const L = local(rL, pos.x, pos.z); if (L.u > rL.L + 20) { const j = (rL.stEnd ?? lastTouched) + 1; if (j < ramps.length) { spawnOn(j); return; } finish(); return; } } // exit: off the far end of a stage's last ramp = teleport to the next stage (or the finish)
   let overPad = false;
   { // finish pad
     const dx = pos.x - fin.x, dz = pos.z - fin.z;
@@ -664,9 +760,11 @@ function step() {
   // a tube is a closed circle with no friction: too slow to clear it you would roll back and forth in the trough forever, so that counts as a fall
   if (!stageMeta.park && contactN && contactTube && vel.x * vel.x + vel.y * vel.y + vel.z * vel.z < 250 * 250) { if (++stuckTicks > 200) { stuckTicks = 0; fail(); return; } } else stuckTicks = 0;
   if (stageMeta.park) { if (pos.y < -3000) fail(); return; } // the park is one big surface: you only splat by leaving it
-  const lr = ramps[lastTouched], nr = ramps[lastTouched + 1], n2 = ramps[lastTouched + 2]; // next ramp too, so big drops aren't counted as falls
+  const se = ramps[lastTouched].stEnd ?? Infinity, lr = ramps[lastTouched], nr = lastTouched + 1 <= se ? ramps[lastTouched + 1] : null, n2 = lastTouched + 2 <= se ? ramps[lastTouched + 2] : null; // next ramp too, so big drops aren't counted as falls (never past the end of the stage)
   // The fall line also uses the next ramp's far end: it slopes down, so a long flight can sit far below its start and still be over it.
   // The pad is never a fall: anywhere over it (above its surface) you either finish or are still dropping onto it, whichever ramp you touched last.
+  if (stageMeta.dsts) { const D = stageMeta.dsts[curDst]; if (pos.y < (D.floor ?? floorY - 900)) fail(); return; } // destination maps: below this stage's floor (or below every surface) = a fall // destination maps: fallen below every ramp (the maps' own fail teleports usually fire first)
+  if (lr.stMin !== undefined) { if (pos.y < lr.stMin - 900) fail(); return; } // staged maps: fallen below the whole stage
   if (!overPad && pos.y < Math.min(lr.oy, lr.ey, nr ? nr.oy : Infinity, nr ? nr.ey : Infinity, n2 ? n2.oy : Infinity) - 900 && !aboveRampAhead()) fail();
 }
 // ==PHYSICS END==
@@ -1474,6 +1572,19 @@ let _shaftTex = null;
 function shaftTex() { if (!_shaftTex) { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 64, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 128); x.globalCompositeOperation = 'destination-in'; const v = x.createLinearGradient(0, 0, 0, 128); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(0.35, 'rgba(0,0,0,1)'); v.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = v; x.fillRect(0, 0, 64, 128); _shaftTex = new THREE.CanvasTexture(c); } return _shaftTex; }
 function buildScene() { // (re)builds every course-dependent mesh from ramps / rings / fin; the editor calls this after each edit
   clearCourse(); buildClouds();
+  if (MESH.on) { // imported map: the exact triangles. Surf faces in paper blue (shade by height), floors sand, walls lilac grey. One-sided (as authored, front = toward the air), so walls and
+    // ceilings between the far camera and the snail are seen from behind and vanish
+    const M = stageMeta.mesh, V = M.v, T = M.t, pos = [], col = [], c = new THREE.Color(); let y0 = Infinity, y1 = -Infinity; for (let i = 1; i < V.length; i += 3) { y0 = Math.min(y0, V[i]); y1 = Math.max(y1, V[i]); }
+    for (let i = 0; i < T.length; i += 3) {
+      const a = T[i] * 3, b = T[i + 1] * 3, d = T[i + 2] * 3, ax = V[b] - V[a], ay = V[b + 1] - V[a + 1], az = V[b + 2] - V[a + 2], bx = V[d] - V[a], by = V[d + 1] - V[a + 1], bz = V[d + 2] - V[a + 2];
+      const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, ln = Math.hypot(nx, ny, nz) || 1, uy = Math.abs(ny / ln), hgt = ((V[a + 1] + V[b + 1] + V[d + 1]) / 3 - y0) / Math.max(1, y1 - y0);
+      if (uy > 0.0262 && uy <= 0.7) c.setHSL(0.6 + 0.12 * hgt, 0.45, 0.62 + 0.12 * hgt); else if (uy > 0.7) c.setHSL(0.09, 0.3, 0.72); else c.setHSL(0.75, 0.12, 0.62);
+      pos.push(V[a], V[a + 1], V[a + 2], V[b], V[b + 1], V[b + 2], V[d], V[d + 1], V[d + 2]); for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: (Q.get('mside') === 'b') ? THREE.BackSide : THREE.FrontSide })); m.frustumCulled = false; addObj(m);
+    if (stageMeta.gates) for (const q of stageMeta.gates) { const b = q.b, bx = new THREE.BoxGeometry(b[3] - b[0], b[4] - b[1], b[5] - b[2]), e = new THREE.LineSegments(new THREE.EdgesGeometry(bx), new THREE.LineBasicMaterial({ color: 0x8be0b0 })); e.position.set((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2); addObj(e); } // route gates: outlines
+  }
   { // all ramps in one mesh; color shifts by section so progress reads at a glance
     const T = 256, pos = [], uv = [], col = [], cpos = [], ccol = [];
     const c = new THREE.Color(), capC = new THREE.Color();
@@ -1814,7 +1925,7 @@ function updateNpcs(now) {
 }
 function surfaceBelow(p) {
   let best = null;
-  const i0 = Math.max(0, lastTouched - 1), i1 = Math.min(ramps.length - 1, lastTouched + 10); // wide window: a fast rider can skip several pieces and still land on a lower one
+  const rB = ramps[lastTouched], i0 = Math.max(rB.stSt ?? 0, lastTouched - (stageMeta.back || 1)), i1 = Math.min(ramps.length - 1, lastTouched + (stageMeta.ahead || 10), rB.stEnd ?? Infinity);
   for (let i = i0; i <= i1; i++) {
     const r = ramps[i], L = local(r, p.x, p.z);
     if (L.u < 0 || L.u > r.L) continue;
@@ -2298,10 +2409,12 @@ function resetRun() {
   intro.on = false; rocket.cd = 0; rocket.t = -1;
   setLoop(false); flowReset(); ghostRec = []; ghostTick = 0; nextCp = 0; cpRamp = 0; falls = 0; tRun = 0; trail.length = 0; aheadCp = -1; aheadFin = false; state = 'ready'; touchStrafe = cmd.touch = 0; cmd.pitch = 0; cmd.turn = 0;
   gates.forEach(g => { g.material.color.set(0xffe2a0); g.userData.sh.material.color.set(0xffe2a0); });
-  spawnOn(0); pos.y += START_DROP; prevPos.copy(pos); mat.wait = !stageMeta.spawn && !stageMeta.park; mat.t = -1; setTheme(0, true); Music.stop(0.2); musicArm = true; musicT = -1; if (mat.wait) yaw -= 0.0175; // the drop starts with the nose 3 degrees right of the path: air steering flips direction when the nose is within about 3 degrees of the path, so a nose exactly on it makes the first small swipes do nothing or the wrong thing // the song starts a moment after the snail lands on the first ramp, not on the tap; stopping first means no old audio under the new start
+  spawnOn(0); if (!stageMeta.dsts) pos.y += START_DROP; prevPos.copy(pos); mat.wait = !stageMeta.spawn && !stageMeta.park; mat.t = -1; setTheme(0, true); Music.stop(0.2); musicArm = true; musicT = -1; if (mat.wait) yaw -= 0.0175; // the drop starts with the nose 3 degrees right of the path: air steering flips direction when the nose is within about 3 degrees of the path, so a nose exactly on it makes the first small swipes do nothing or the wrong thing // the song starts a moment after the snail lands on the first ramp, not on the tap; stopping first means no old audio under the new start
   showMsg(START_MSG);
   hud();
 }
+function onStage(k) { const st = (stageMeta.stageNames || {})[k]; Sfx.checkpoint(); toast((st || 'Next stage') + '  ·  ' + tRun.toFixed(2) + 's'); } // imported maps: a teleport into the next stage
+function onGate(n, of) { Sfx.checkpoint(); toast('Gate ' + n + '/' + of + '  ·  ' + tRun.toFixed(2) + 's'); }
 function onCheckpoint() { gates[nextCp - 1].material.color.set(0xa8f0c8); gates[nextCp - 1].userData.sh.material.color.set(0xa8f0c8); Sfx.checkpoint(); Music.trigger('checkpoint', nextCp); toast('Checkpoint ' + nextCp + '/' + checkpoints.length + '  ·  ' + tRun.toFixed(2) + 's'); hud(); }
 function fail() {
   if (loopFly && pos.y > loopFloor) return; // flying back from the cannon: only a drop well below the pad counts as a miss
@@ -2605,7 +2718,8 @@ function puffInit() {
     p.x = rp.x + p.o[0] * 2.6; p.y = rp.y + p.o[1] * 2.6; p.z = rp.z + p.o[2] * 2.6;
   }
 }
-let hudT = 0; const SLOWMO = Math.max(0.02, Math.min(1, parseFloat(Q.get('slow')) || 1)); // ?slow=0.15 plays everything at 15 percent speed (to inspect animations)
+let hudT = 0; const CAMQ = Q.get('cam') ? Q.get('cam').split(',').map(Number) : null;
+const SLOWMO = Math.max(0.02, Math.min(1, parseFloat(Q.get('slow')) || 1)); // ?slow=0.15 plays everything at 15 percent speed (to inspect animations)
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000) * SLOWMO; { const raw = now - last; if (ADAPT && raw < 100 && !document.hidden) adaptMs += (raw - adaptMs) * 0.06; if (ADAPT && now - adaptT > 400) { adaptT = now; /* adaptive resolution: if frames stay slow, draw fewer pixels (a visible stutter fix on weak GPUs); creep back up when there is headroom */ if (adaptMs > 22) { adaptN++; adaptOK = 0; } else if (adaptMs < 13) { adaptOK++; adaptN = 0; } else { adaptN = 0; adaptOK = 0; } if (adaptN >= 4 && PR_SCALE > 0.6) { PR_SCALE = Math.max(0.6, PR_SCALE * 0.85); adaptN = 0; resize(); } else if (adaptOK >= 25 && PR_SCALE < 1) { PR_SCALE = Math.min(1, PR_SCALE * 1.1); adaptOK = 0; resize(); } } } last = now;
   joyFrame(dt); rocketHud(now);
@@ -2676,7 +2790,7 @@ function frame(now) {
     { const mn = stageMeta.scenery === 'mains'; scene.fog.far = mn ? 62000 : FOG_FAR; scene.fog.near = mn ? 7000 : 6000; } camera.far = CAM_FAR;
     if (a >= 1) { intro.on = false; showMsg(START_MSG); }
   } else {
-    camera.position.copy(folPos); camera.lookAt(folLook);
+    camera.position.copy(folPos); camera.lookAt(folLook); if (CAMQ) { camera.position.set(CAMQ[0], CAMQ[1], CAMQ[2]); camera.lookAt(CAMQ[3], CAMQ[4], CAMQ[5]); } // ?cam=x,y,z,lookx,looky,lookz: a fixed debug camera (map checks)
     { const mn = stageMeta.scenery === 'mains'; scene.fog.far = mn ? 62000 : FOG_FAR; scene.fog.near = mn ? 7000 : 6000; } camera.far = CAM_FAR;
   }
   fovKick += (Math.max(0, Math.min(1, (speed - 500) / 2500)) * 24 - fovKick) * (1 - Math.exp(-dt * 3)); // FOV widens with speed

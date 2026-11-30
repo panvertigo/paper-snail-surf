@@ -1,62 +1,78 @@
-// Reads a surf map mesh (the public viewer data of healeycodes.com/the-math-behind-counter-strike-surfing: <id>.json + <id>.bin, gzip) and prints its surf ramps:
-// one row per connected surf cluster (45.6 to 88.5 deg tilt): rider-side, travel heading, start/end point, length, width, grade, face angle, turn.
-// usage: node tools/import-surf.js <dir> <id> [--svg out.html] [--json out.json]   (data stays outside the repo: it is other people's maps)
-// Source frame (x, y, z up) maps to the game as x = X, y = Z, z = -Y (a rotation, no mirror); heading h is the CCW angle from +Y, like the game's.
+// Imports a surf map mesh (the public viewer data of healeycodes.com/the-math-behind-counter-strike-surfing: <id>.json + <id>.bin, gzip) as free-placed ramps.
+// Every surf face (45.6 to 88.5 deg tilt, upward) becomes one single-sided ramp (half) at its true position: ridge = top edge, W = horizontal run, H = rise,
+// heading along the face, grade = the ridge's slope. Curved faces are cut into straight pieces of at most SEG deg each.
+// Data stays outside the repo (other people's maps). Source frame (X, Y, Z up) maps to the game as x = kX, y = kZ, z = -kY (a rotation, no mirror);
+// the heading h is the CCW angle from +Y, the same as the game's yaw.
+// usage: node tools/import-surf.js <dir> <id> [--list] [--json out.json]
 const fs = require('fs'), zlib = require('zlib'), path = require('path');
-const [dir, id] = [process.argv[2], process.argv[3]];
-const arg = k => { const i = process.argv.indexOf('--' + k); return i < 0 ? null : process.argv[i + 1]; };
-const j = JSON.parse(fs.readFileSync(path.join(dir, id + '.json'), 'utf8')), b = zlib.gunzipSync(fs.readFileSync(path.join(dir, id + '.bin')));
-const nv = j.nverts, io = j.idxOffset, K = j.posScale;
-const P = new Float64Array(nv * 3), A = new Float64Array(nv);
-for (let i = 0; i < nv; i++) { for (let a = 0; a < 3; a++) P[i * 3 + a] = b.readInt16LE(i * 24 + a * 2) / K; A[i] = b[i * 24 + 20]; }
-const idx = []; for (let i = 0; i < j.nidx; i++) idx.push(j.idx32 ? b.readUInt32LE(io + i * 4) : b.readUInt16LE(io + i * 2));
-const tris = [];
-for (let t = 0; t < idx.length; t += 3) {
-  const v = [idx[t], idx[t + 1], idx[t + 2]], an = (A[v[0]] + A[v[1]] + A[v[2]]) / 3;
-  if (!(an > 45.6 && an < 88.5)) continue;
-  const p = v.map(q => [P[q * 3], P[q * 3 + 1], P[q * 3 + 2]]), u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], w = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
-  let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const ar = 0.5 * Math.hypot(...n); if (ar < 1e-6) continue;
-  if (n[2] < 0) n = n.map(x => -x); n = n.map(x => x / (2 * ar));
-  tris.push({ v, p, n, ar, c: [(p[0][0] + p[1][0] + p[2][0]) / 3, (p[0][1] + p[1][1] + p[2][1]) / 3, (p[0][2] + p[1][2] + p[2][2]) / 3] });
-}
-// clusters: triangles that share a (4-unit rounded) vertex
-const COSN = Math.cos(+(arg('norm') || 9) * Math.PI / 180);
-const par = tris.map((_, i) => i), find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; }, vk = new Map();
-tris.forEach((T, t) => { for (const q of T.p) { const k = Math.round(q[0] / 4) + ',' + Math.round(q[1] / 4) + ',' + Math.round(q[2] / 4); let l = vk.get(k); if (!l) vk.set(k, l = []); for (const o of l) { const d = tris[o].n[0] * T.n[0] + tris[o].n[1] * T.n[1] + tris[o].n[2] * T.n[2]; if (d > COSN) { const a = find(o), c = find(t); if (a !== c) par[a] = c; } } l.push(t); } });
-const groups = new Map(); tris.forEach((T, t) => { const r = find(t); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(T); });
 const deg = r => r * 180 / Math.PI, hOf = (dx, dy) => Math.atan2(-dx, dy), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-const ramps = [];
-for (const G of groups.values()) {
-  let ar = 0, mx = 0, my = 0, nx = 0, ny = 0, nz = 0; for (const T of G) { ar += T.ar; mx += T.c[0] * T.ar; my += T.c[1] * T.ar; nx += T.n[0] * T.ar; ny += T.n[1] * T.ar; nz += T.n[2] * T.ar; }
-  mx /= ar; my /= ar; if (ar < 120000) continue;
-  // principal horizontal axis
-  let cxx = 0, cxy = 0, cyy = 0; for (const T of G) { const dx = T.c[0] - mx, dy = T.c[1] - my; cxx += dx * dx * T.ar; cxy += dx * dy * T.ar; cyy += dy * dy * T.ar; }
-  const th = 0.5 * Math.atan2(2 * cxy, cxx - cyy); let ux = Math.cos(th), uy = Math.sin(th);
-  const proj = T => (T.c[0] - mx) * ux + (T.c[1] - my) * uy;
-  // travel direction: toward the lower end
-  const ss = G.map(proj), smin = Math.min(...ss), smax = Math.max(...ss), mid = (smin + smax) / 2;
-  let zl = 0, nl = 0, zh = 0, nh = 0; G.forEach((T, i) => { if (ss[i] < mid) { zl += T.c[2]; nl++; } else { zh += T.c[2]; nh++; } });
-  if (zl / nl < zh / nh) { ux = -ux; uy = -uy; }
-  const s = G.map(proj), s0 = Math.min(...s), s1 = Math.max(...s), len = s1 - s0; if (len < 700) continue;
-  const nb = Math.max(3, Math.min(10, Math.round(len / 700))), bins = Array.from({ length: nb }, () => ({ ar: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, zmin: 1e9, zmax: -1e9, a0: 1e9, a1: -1e9 }));
-  G.forEach((T, i) => { const k = Math.min(nb - 1, Math.floor((s[i] - s0) / len * nb)), B = bins[k]; B.ar += T.ar; B.x += T.c[0] * T.ar; B.y += T.c[1] * T.ar; B.z += T.c[2] * T.ar; B.nx += T.n[0] * T.ar; B.ny += T.n[1] * T.ar; B.nz += T.n[2] * T.ar; for (const q of T.p) { B.zmin = Math.min(B.zmin, q[2]); B.zmax = Math.max(B.zmax, q[2]); } });
-  const pts = bins.filter(B => B.ar > 0).map(B => { const hn = Math.hypot(B.nx, B.ny) || 1; return { x: B.x / B.ar, y: B.y / B.ar, z: B.z / B.ar, hx: B.nx / hn, hy: B.ny / hn, tilt: deg(Math.acos(Math.min(1, B.nz / Math.hypot(B.nx, B.ny, B.nz)))), hgt: B.zmax - B.zmin }; });
-  if (pts.length < 2) continue;
-  // rider side: the horizontal face normal points to the rider. right of the travel direction = (cos h, sin h)
-  const h0 = hOf(ux, uy), rx = Math.cos(h0), ry = Math.sin(h0), side = (pts.reduce((a, p) => a + p.hx * rx + p.hy * ry, 0)) >= 0 ? 1 : -1;
-  // local heading per slice from its face normal (travel = normal rotated so the face is on the rider side)
-  const hd = pts.map(p => hOf(-side * p.hy, side * p.hx));
-  const seg = []; for (let i = 1; i < pts.length; i++) seg.push(Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
-  const arc = seg.reduce((a, c) => a + c, 0) + len / nb, turn = wrap(hd[hd.length - 1] - hd[0]);
-    const tilt = pts.reduce((a, p) => a + p.tilt, 0) / pts.length, hgt = pts.reduce((a, p) => a + p.hgt, 0) / pts.length, run = hgt / Math.tan(tilt * Math.PI / 180);
-  const first = pts[0], last = pts[pts.length - 1];
-  ramps.push({ area: Math.round(ar), cx: Math.round(mx), cy: Math.round(my), side, h: hd[0], hEnd: hd[hd.length - 1], turn, len: Math.round(arc), W: Math.round(run), H: Math.round(hgt), tilt: +tilt.toFixed(1),
-    drop: Math.round(first.z - last.z), start: [Math.round(first.x), Math.round(first.y), Math.round(first.z)], end: [Math.round(last.x), Math.round(last.y), Math.round(last.z)], zTop: Math.round(Math.max(...bins.map(B => B.zmax))), zBot: Math.round(Math.min(...bins.map(B => B.zmin))), pts });
+function load(dir, id) {
+  const j = JSON.parse(fs.readFileSync(path.join(dir, id + '.json'), 'utf8')), b = zlib.gunzipSync(fs.readFileSync(path.join(dir, id + '.bin')));
+  const nv = j.nverts, io = j.idxOffset, K = j.posScale, P = new Float64Array(nv * 3), A = new Float64Array(nv);
+  for (let i = 0; i < nv; i++) { for (let a = 0; a < 3; a++) P[i * 3 + a] = b.readInt16LE(i * 24 + a * 2) / K; A[i] = b[i * 24 + 20]; }
+  const idx = []; for (let i = 0; i < j.nidx; i++) idx.push(j.idx32 ? b.readUInt32LE(io + i * 4) : b.readUInt16LE(io + i * 2));
+  return { j, P, A, idx };
 }
-for (let i = ramps.length - 1; i >= 0; i--) { const r = ramps[i]; if (r.tilt < 46 || r.tilt > 72 || r.W < 150 || r.W > 1800 || r.len < 800) ramps.splice(i, 1); }
-ramps.sort((a, c) => c.area - a.area); ramps.forEach((r, i) => r.i = i);
-const z = j.zones || {};
-console.log(id, 'ramps', ramps.length, 'tp', (z.tp || []).length, 'dst', (z.dst || []).length, 'push', (z.push || []).length);
-if (process.argv.includes('--list')) for (const r of ramps) console.log(String(r.i).padStart(3), 'side', r.side > 0 ? 'R' : 'L', 'h', deg(r.h).toFixed(0).padStart(5), 'turn', deg(r.turn).toFixed(0).padStart(4), 'len', String(r.len).padStart(5), 'W', String(r.W).padStart(4), 'tilt', r.tilt, 'drop', String(r.drop).padStart(5), 'start', r.start.join(','), 'end', r.end.join(','));
-if (arg('json')) fs.writeFileSync(arg('json'), JSON.stringify({ id, ramps: ramps.map(r => { const { pts, ...o } = r; return o; }), tp: z.tp, dst: z.dst, push: z.push, zone: z.zone, size: j.size, center: j.center }));
-module.exports = { ramps, zones: z };
+function triangles(P, A, idx, lo, hi) {
+  const out = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const v = [idx[t], idx[t + 1], idx[t + 2]], an = (A[v[0]] + A[v[1]] + A[v[2]]) / 3;
+    if (!(an > lo && an < hi)) continue;
+    const p = v.map(q => [P[q * 3], P[q * 3 + 1], P[q * 3 + 2]]), u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], w = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
+    let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const ar = 0.5 * Math.hypot(...n); if (ar < 1e-6) continue;
+    if (n[2] < 0) n = n.map(x => -x); n = n.map(x => x / (2 * ar));
+    out.push({ p, n, ar, th: Math.atan2(n[1], n[0]), c: [(p[0][0] + p[1][0] + p[2][0]) / 3, (p[0][1] + p[1][1] + p[2][1]) / 3, (p[0][2] + p[1][2] + p[2][2]) / 3] });
+  }
+  return out;
+}
+function clusters(tris, cosn) { // triangles sharing a vertex with normals within the threshold
+  const par = tris.map((_, i) => i), find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; }, vk = new Map();
+  tris.forEach((T, t) => { for (const q of T.p) { const k = Math.round(q[0] / 4) + ',' + Math.round(q[1] / 4) + ',' + Math.round(q[2] / 4); let l = vk.get(k); if (!l) vk.set(k, l = []);
+    for (const o of l) { const d = tris[o].n[0] * T.n[0] + tris[o].n[1] * T.n[1] + tris[o].n[2] * T.n[2]; if (d > cosn) { const a = find(o), c = find(t); if (a !== c) par[a] = c; } } l.push(t); } });
+  const g = new Map(); tris.forEach((T, t) => { const r = find(t); if (!g.has(r)) g.set(r, []); g.get(r).push(T); });
+  return [...g.values()];
+}
+function solve3(M, r) { const a = M.map((row, i) => [...row, r[i]]); for (let c = 0; c < 3; c++) { let p = c; for (let i = c + 1; i < 3; i++) if (Math.abs(a[i][c]) > Math.abs(a[p][c])) p = i; [a[c], a[p]] = [a[p], a[c]]; if (Math.abs(a[c][c]) < 1e-9) return null; for (let i = 0; i < 3; i++) if (i !== c) { const f = a[i][c] / a[c][c]; for (let k = c; k < 4; k++) a[i][k] -= f * a[c][k]; } } return a.map((row, i) => row[3] / row[i]); }
+function fitPiece(G) { // one straight face: least-squares plane z = z0 + ga a + gb b, with a along the face and b down the face (toward the rider)
+  let ar = 0, mx = 0, my = 0, nx = 0, ny = 0, nz = 0; for (const T of G) { ar += T.ar; mx += T.c[0] * T.ar; my += T.c[1] * T.ar; nx += T.n[0] * T.ar; ny += T.n[1] * T.ar; nz += T.n[2] * T.ar; }
+  mx /= ar; my /= ar; const hn = Math.hypot(nx, ny), fx = nx / hn, fy = ny / hn, tilt = Math.atan2(hn, nz);
+  let ux = -fy, uy = fx;
+  const V = []; for (const T of G) for (const q of T.p) V.push(q);
+  let A = V.map(q => (q[0] - mx) * ux + (q[1] - my) * uy); const B = V.map(q => (q[0] - mx) * fx + (q[1] - my) * fy);
+  const sb = [...B].sort((x, y) => x - y), b0 = sb[Math.floor(sb.length * 0.03)], b1 = sb[Math.floor(sb.length * 0.97)];
+  const S = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], R = [0, 0, 0];
+  V.forEach((q, i) => { const r = [1, A[i], B[i]]; for (let x = 0; x < 3; x++) { R[x] += r[x] * q[2]; for (let y = 0; y < 3; y++) S[x][y] += r[x] * r[y]; } });
+  const sol = solve3(S, R); if (!sol) return null; let [z0, ga, gb] = sol;
+  if (ga > 0) { ux = -ux; uy = -uy; ga = -ga; A = A.map(a => -a); } // travel downhill along the ridge by default
+  const a0 = Math.min(...A), a1 = Math.max(...A), L = a1 - a0, run = b1 - b0, H = run * Math.tan(tilt);
+  const sx = mx + ux * a0 + fx * b0, sy = my + uy * a0 + fy * b0, ztop = z0 + ga * a0 + gb * b0;
+  const h = hOf(ux, uy), side = fx * Math.cos(h) + fy * Math.sin(h) >= 0 ? 1 : -1;
+  return { area: ar, sx, sy, ztop, h, L, W: run, H, tilt: deg(tilt), grade: -ga, side, ex: sx + ux * L, ey: sy + uy * L, ezt: ztop + ga * L };
+}
+function analyze(dir, id, o = {}) {
+  const { j, P, A, idx } = load(dir, id), SEG = (o.seg || 6) * Math.PI / 180;
+  const tris = triangles(P, A, idx, 45.6, 88.5), out = [];
+  for (const G of clusters(tris, Math.cos((o.norm || 9) * Math.PI / 180))) {
+    let ar = 0; for (const T of G) ar += T.ar; if (ar < (o.minArea || 120000)) continue;
+    const th0 = G[0].th, rel = G.map(T => wrap(T.th - th0)), lo = Math.min(...rel), hi = Math.max(...rel), nb = Math.max(1, Math.ceil((hi - lo) / SEG)); // curved: bins by normal heading
+    const bins = Array.from({ length: nb }, () => []); G.forEach((T, i) => bins[Math.min(nb - 1, Math.floor((rel[i] - lo) / SEG))].push(T));
+    for (const b of bins) { if (!b.length) continue; const q = fitPiece(b); if (q && q.L > 300 && q.W > 80 && q.tilt > 44 && q.tilt < 80) { q.curve = nb > 1; out.push(q); } }
+  }
+  out.sort((a, b) => b.ztop - a.ztop); out.forEach((q, i) => q.i = i);
+  return { pieces: out, zones: j.zones || {}, meta: j };
+}
+// a game piece from an imported face, scaled by k about the map origin; flip = ride it the other way
+function toPiece(q, k, o = {}) {
+  const flip = !!o.flip, h = flip ? q.h + Math.PI : q.h, side = flip ? -q.side : q.side, g = flip ? -q.grade : q.grade;
+  const sx = flip ? q.ex : q.sx, sy = flip ? q.ey : q.sy, zt = flip ? q.ezt : q.ztop;
+  const W = Math.max(o.minW || 0, q.W * k), hr = Math.min(o.maxHr || 2.0, q.H * k / W);
+  return Object.assign({ at: [Math.round(sx * k), Math.round(zt * k - W * hr), Math.round(-sy * k), +deg(h).toFixed(1)], L: Math.round(q.L * k), W: Math.round(W), hr: +hr.toFixed(3), s0: +g.toFixed(4), s1: +g.toFixed(4), side, half: true }, o.extra || {});
+}
+module.exports = { analyze, toPiece, load, hOf, deg };
+if (require.main === module) {
+  const [dir, id] = [process.argv[2], process.argv[3]], arg = k => { const i = process.argv.indexOf('--' + k); return i < 0 ? null : process.argv[i + 1]; };
+  const R = analyze(dir, id), z = R.zones;
+  console.log(id, 'faces', R.pieces.length, 'tp', (z.tp || []).length, 'dst', (z.dst || []).length, 'push', (z.push || []).length);
+  if (process.argv.includes('--list')) for (const q of R.pieces) console.log(String(q.i).padStart(3), q.side > 0 ? 'R' : 'L', 'h', deg(q.h).toFixed(0).padStart(5), 'L', Math.round(q.L).toString().padStart(5), 'W', Math.round(q.W).toString().padStart(4), 'tilt', q.tilt.toFixed(1), 'grade', q.grade.toFixed(3).padStart(6), q.curve ? 'c' : ' ', 'start', [q.sx, q.sy, q.ztop].map(Math.round).join(','), 'end', [q.ex, q.ey, q.ezt].map(Math.round).join(','));
+  if (arg('json')) fs.writeFileSync(arg('json'), JSON.stringify(R));
+}

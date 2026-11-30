@@ -19,3 +19,11 @@ Data: the public mesh and trigger data of healeycodes.com/the-math-behind-counte
 - Flat wide ramps starve speed: a 190 u drop between flat ramps failed, 400 u worked. Gaps between flat ramps need a larger drop than between steep ones.
 - Face angle: our ramps hold up to 63 degrees (`hr` 2.0) with the 100 ms bot; 65 degrees fails. Source maps reach 66-78 degrees, so the steepest are capped.
 - Leaps must follow the ballistic rule: gap about v * sqrt(2 * drop / g). A too-short gap with a big drop is fine (you land farther along the ramp); a gap that is too long never lands.
+
+## Lessons from the real ports (2026-11-30)
+- Classic surf ramps have level ridges: all speed comes from sliding down the face, not from a sloped ramp.
+- The maps are graphs, not courses: spawn rooms, destinations, trigger boxes that send you to a destination (your own = a fall), stage-select rooms, logic-enabled teleports. Port the graph, not a line.
+- Invisible player clips stop most skips in the originals and are missing from render data: without gates a TAS bot falls straight from the start to the end teleport (Machine: 7 s).
+- Real skill checks found: 10x ends a row in a hole low in a prism face (fly low, through a tunnel); Machine's lanes; Japan's thin rails and doorway teleports.
+- Triggers touch a 72 u standing hull: a ball-shaped player needs trigger boxes padded downward, or it stands under an elevator push without entering it.
+- A greedy beam needs the article's energy term (0.2 * (height + v^2/1600)), or it slides to the bottom of every face and runs out of height.
