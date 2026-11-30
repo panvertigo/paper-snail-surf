@@ -23,7 +23,7 @@ canvas{display:block;touch-action:none}
 #msg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:17px;line-height:1.4;background:#000a;padding:14px 18px;border-radius:12px;max-width:80vw;pointer-events:none}
 #msg b{font-size:22px}
 #toast{position:fixed;left:50%;top:78px;transform:translateX(-50%);font-size:15px;font-weight:600;color:#ffe066;opacity:0;transition:opacity .4s;pointer-events:none;text-shadow:0 1px 4px #000a}
-#settings{position:fixed;right:8px;top:56px;background:#000c;padding:12px;border-radius:12px;font-size:14px;width:220px;max-height:calc(100vh - 70px);overflow-y:auto;overscroll-behavior:contain}
+#settings{position:fixed;right:8px;top:56px;background:#000c;padding:12px;border-radius:12px;font-size:14px;width:220px;max-height:calc(100vh - 70px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
 #settings summary{cursor:pointer;margin:10px 0 2px;color:#9fb0c8;font-size:13px}
 #settings label{display:block;margin:6px 0 4px}
 #settings .row{display:flex;gap:6px}
@@ -51,12 +51,14 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #215 2026-11-30 01:30</div>
+<div id="build">build #216 2026-11-30 01:40</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
   <label>Level</label>
   <div class="row" id="lvl"><button data-f="intro">Intro<br>the Transit</button><button data-f="ink">Ink<br>black water</button><button data-l="5">Grand<br>descent</button></div>
+  <label>More courses (shared and saved)</label>
+  <select id="courses" style="width:100%;padding:6px;border-radius:8px;background:#ffffff22;color:#fff;border:0"><option value="">Choose a course...</option></select>
   <label>Music <span id="musv"></span></label>
   <input id="mus" type="range" min="0" max="100" step="5">
   <label>Sound effects <span id="sfxv"></span></label>
@@ -75,9 +77,7 @@ canvas{display:block;touch-action:none}
   <input id="sacc" type="range" min="0" max="300" step="10">
   <label>Speed effects <span id="fxv"></span></label>
   <input id="fx" type="range" min="0" max="150" step="5">
-  <details><summary>More (saved courses, air grip, game speed)</summary>
-  <label>Saved and shared courses</label>
-  <select id="courses" style="width:100%;padding:6px;border-radius:8px;background:#ffffff22;color:#fff;border:0"><option value="">Choose a course...</option></select>
+  <details><summary>More (air grip, game speed)</summary>
   <button id="toedit" style="margin-top:6px;width:100%;padding:6px 0;border:0;border-radius:8px;background:#ffffff22;color:#fff;font-size:13px">Course editor (desktop)</button>
   <label>Air grip: how hard steering bites in the air</label>
   <div class="row" id="aa">
