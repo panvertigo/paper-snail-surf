@@ -51,7 +51,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #218 2026-12-01 01:21</div>
+<div id="build">build #219 2026-12-01 01:22</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -93,7 +93,8 @@ canvas{display:block;touch-action:none}
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Reflector.js"></script>
 <script src="music.js?v=74"></script>
 <script src="racers.js"></script>
-<script src="courses.js?v=2"></script>
+<script src="courses.js?v=3"></script>
+<script src="worlds.js?v=1"></script>
 <script>
 try { globalThis.SURF_LEVEL = globalThis.SURF_LEVEL || +((location.hash.match(/^#level-(\d)$/) || [])[1]) || +localStorage.getItem('surf_level') || 1; } catch (e) { globalThis.SURF_LEVEL = globalThis.SURF_LEVEL || 1; }
 class V { constructor() { this.x = this.y = this.z = 0; } set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; } }
@@ -444,6 +445,7 @@ const PK = { r0: 3000, Rq: 3000, s1: 2898, H1: 2224, deckEnd: 7400, kick: 1500, 
 // buildCourse(S, meta): S = array of pieces, or { name, scenery, theme0, pieces }. Rebuilds ramps / rings / walls / fin (the editor calls it again).
 function buildCourse(S, meta) {
   ramps.length = 0; rings.length = 0;
+  const framed = []; // window frames (p.windows), added to the solid walls below
   const STAGE = Array.isArray(S) ? S : S.pieces; stageMeta = Array.isArray(S) ? (meta || {}) : S;
   const FIN_DROP = 800, FIN_GAP = 700;           // leap of faith onto a pad far below
   const st0 = stageMeta.start || {}; let hue = null, x = st0.x || 0, y = st0.y || 0, z = st0.z || 0, h = 0, side = 1, W = 460, tex = 0; // wide early (forgiving), finale slalom narrows to 310 (mastery)
@@ -473,6 +475,12 @@ function buildCourse(S, meta) {
     if (p.loop) { const lp = makeLoop(x, y, z, h, p.loop, i, tex, side); ramps.push(lp); tex += lp.tube.sweep * p.loop.R; }
     else { const sg = (p.s0 !== undefined || p.s1 !== undefined) ? [p.s0 ?? SLOPE, p.s1 ?? SLOPE] : null; ramps.push(makeRamp(x, y, z, h, L, k, W, W * (p.hr || 1.25), i, tex, side, sg ? (p.C ?? -(sg[0] + sg[1]) / 2 * L) : (p.C || 0), sg)); /* hr: face height / half-width, default 1.25 (about 51 deg); lower = a flatter ramp (editor slider) */ tex += L; }
     ramps[ramps.length - 1].hue = hue; if (p.half && !p.loop) ramps[ramps.length - 1].half = side; if (p.stage) ramps[ramps.length - 1].stage = true; if (p.aux) ramps[ramps.length - 1].aux = true; if (p.exit) ramps[ramps.length - 1].exit = true; // stage: first piece of a stage (a checkpoint); exit: flying off its far end teleports you to the next stage // half: single-sided ramp, only the face you ride exists (the other side is open air)
+    // windows: a solid square frame in the flight before this piece, with a w x h hole you must fly through (d, s, y like rings: from the previous piece's end; s blank = where the rider flies). f: frame bar thickness
+    if (p.windows && prevEnd) for (const q of p.windows) {
+      const dir = dirOf(prevEnd.h1), right = rightOf(prevEnd.h1), s = q.s ?? prevEnd.side * 0.5 * prevEnd.W, w = q.w || 700, hh = q.h || 600, f = q.f || 260, deg = prevEnd.h1 * 180 / Math.PI;
+      const cx = prevEnd.ex + dir[0] * q.d + right[0] * s, cy = prevEnd.ey + (q.y || 0), cz = prevEnd.ez + dir[2] * q.d + right[2] * s;
+      for (const [ox, oy, bw, bh] of [[-(w + f) / 2, 0, f, hh + 2 * f], [(w + f) / 2, 0, f, hh + 2 * f], [0, (hh + f) / 2, w, f], [0, -(hh + f) / 2, w, f]]) framed.push({ x: cx + right[0] * ox, y: cy + oy, z: cz + right[2] * ox, w: bw, h: bh, d: 400, r: deg, frame: true });
+    }
     // rings sit in the flight just before this piece, placed from the previous piece's end: d ahead, s to the right, y above its end height
     const allRings = (p.rings || []).concat((stageMeta.riskRings || []).filter(q => q.piece === i));
     if (allRings.length) for (const q of allRings) {
@@ -500,7 +508,7 @@ function buildCourse(S, meta) {
   zones.length = 0; for (const q of (stageMeta.zones || [])) zones.push({ b: q.b, go: q.go, to: q.to, st: q.st ?? -1 }); // trigger boxes [x0, y0, z0, x1, y1, z1] (game axes): go 'fail' (back to the stage start), 'next' (the next stage), 'finish'; st: only active in that stage (index of its first ramp)
   buildMesh(stageMeta.mesh); floorY = Infinity; if (MESH.on) floorY = MESH.minY; else for (const r of ramps) floorY = Math.min(floorY, r.oy, r.ey ?? Infinity);
   walls.length = 0; // solid boxes (walls, gates, walls with holes): { x, y, z centre, w, h, d full sizes, r heading deg }; d runs along the heading
-  for (const b of (stageMeta.walls || [])) { const a = (b.r || 0) * Math.PI / 180; walls.push({ x: b.x, y: b.y, z: b.z, hx: b.w / 2, hy: b.h / 2, hz: b.d / 2, c: dcos(a), s: dsin(a), col: b.col }); }
+  for (const b of (stageMeta.walls || []).concat(framed)) { const a = (b.r || 0) * Math.PI / 180; walls.push({ x: b.x, y: b.y, z: b.z, hx: b.w / 2, hy: b.h / 2, hz: b.d / 2, c: dcos(a), s: dsin(a), col: b.col, r: a, frame: !!b.frame }); }
   const last = ramps[ramps.length - 1];
   fin = { x: last.ex, z: last.ez, h: last.h1, dir: dirOf(last.h1), right: rightOf(last.h1),
           y: last.ey - FIN_DROP, u0: FIN_GAP, u1: FIN_GAP + 5000, half: 1300,
@@ -958,7 +966,7 @@ const mtnLayers = [];
 scene.add(mountains);
 let scenicClouds = []; // painted cloud and floating-island sprites scattered along the course, so they stream past
 function buildClouds() {
-  for (const g of scenicClouds) scene.remove(g); scenicClouds = []; if (!FUSION || !ramps.length || stageMeta.park || stageMeta.scenery === 'loft' || stageMeta.scenery === 'mains' || stageMeta.scenery === 'ink') return;
+  for (const g of scenicClouds) scene.remove(g); scenicClouds = []; if (!FUSION || !ramps.length || stageMeta.park || stageMeta.scenery === 'loft' || stageMeta.scenery === 'mains' || stageMeta.scenery === 'ink' || isWorld(stageMeta.scenery)) return;
   let sd = 777; const rn = () => (sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296, step = Math.max(1, Math.floor(ramps.length / 14)), kinds = [['cloud1.png', 245 / 512], ['cloud2.png', 231 / 512]];
   const mk = (file, asp, w) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: art(file), fog: false, transparent: true, depthWrite: false })); sp.scale.set(w, w * asp, 1); return sp; };
   let n = 0;
@@ -1444,12 +1452,13 @@ function buildMains() {
 }
 function buildTowns() {
   mains = null; orrery = [];
-  if (stageMeta.scenery === 'ink') return; // the Ink has no scenery objects: the pearl ramp and its reflections are the whole world (inkRamps)
+  clearWorld(); if (stageMeta.scenery === 'ink') return; // the Ink has no scenery objects: the pearl ramp and its reflections are the whole world (inkRamps)
   // night levels: one lakeside town (inspired by Tiny Glade's night town) far below the course, plus a lit ferris wheel as a landmark
   for (const o of townPatches) { scene.remove(o); o.geometry.dispose(); o.material.dispose(); } townPatches = [];
   for (const o of [townPts, townLines, nightGround, wheel, town]) if (o) { scene.remove(o); o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }
   townPts = townLines = nightGround = wheel = town = null;
   if (stageMeta.scenery === 'mains' && ramps.length) { try { buildMains(); } catch (e) { console.error('buildMains', e); mains = null; } return; } // the Pneumatic Mains: ribs and lamps along the course
+  if (isWorld(stageMeta.scenery) && ramps.length) { try { buildWorld(stageMeta.scenery); } catch (e) { console.error('buildWorld', e); } return; }
   if (stageMeta.scenery === 'loft' && ramps.length) { buildLoft(); return; } // the loft: wooden floor, giant furniture, hanging lamps, rare windows onto the city
   if (!FUSION || !TOWN || !stageMeta.night || !ramps.length || /^#edit/.test(location.hash)) return;
   buildNightSky();
@@ -1545,7 +1554,7 @@ let skyWarm = 4; // the first frames draw the mountains and clouds even in space
 function updateSky(dt, now) {
   skyDome.position.copy(camera.position); if (mains) skyDome.quaternion.setFromAxisAngle(mainsAx, mainsTheta()); else skyDome.quaternion.set(0, 0, 0, 1); updateTowns(now); updateNightSky(dt, now);
   if (floorGrid) { floorGrid.position.x = Math.round(camera.position.x / 1000) * 1000; floorGrid.position.z = Math.round(camera.position.z / 1000) * 1000; }
-  const edit = /^#edit/.test(location.hash), plain = !themesOn, show = FUSION && !edit && stageMeta.scenery !== 'loft' && stageMeta.scenery !== 'mains' && stageMeta.scenery !== 'ink' && (plain || dayP > 0.3 || skyWarm-- > 0); // the loft is indoors: no hills or clouds // in the space levels the mountains and clouds only appear once you reach the sky
+  const edit = /^#edit/.test(location.hash), plain = !themesOn, show = FUSION && !edit && stageMeta.scenery !== 'loft' && stageMeta.scenery !== 'mains' && stageMeta.scenery !== 'ink' && !isWorld(stageMeta.scenery) && (plain || dayP > 0.3 || skyWarm-- > 0); // the loft is indoors: no hills or clouds // in the space levels the mountains and clouds only appear once you reach the sky
   const T = (plain || FUSION) ? null : THEMES[themeTarget], k = 1 - Math.exp(-dt * 1.4); // opaque dome (a transparent one would draw after the course and cover it); in space it fades to the flat sky colour
   skyDome.visible = FUSION;
   if (FUSION) { skyU.top.value.copy(dayNow.top); skyU.mid.value.copy(dayNow.mid); skyU.bot.value.copy(dayNow.bot); skyU.gnd.value.copy(dayNow.gnd); skyU.gk.value = dayGk; }
@@ -1580,6 +1589,8 @@ function buildScene() { // (re)builds every course-dependent mesh from ramps / r
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: (Q.get('mside') === 'b') ? THREE.BackSide : THREE.FrontSide })); m.frustumCulled = false; addObj(m);
     if (stageMeta.gates) for (const q of stageMeta.gates) { const b = q.b, bx = new THREE.BoxGeometry(b[3] - b[0], b[4] - b[1], b[5] - b[2]), e = new THREE.LineSegments(new THREE.EdgesGeometry(bx), new THREE.LineBasicMaterial({ color: 0x8be0b0 })); e.position.set((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2); addObj(e); } // route gates: outlines
   }
+  if (walls.length) buildWalls();
+  if (stageMeta.guide && ramps.length) buildGuide();
   { // all ramps in one mesh; color shifts by section so progress reads at a glance
     const T = 256, pos = [], uv = [], col = [], cpos = [], ccol = [];
     const c = new THREE.Color(), capC = new THREE.Color();
@@ -1706,11 +1717,11 @@ function buildScene() { // (re)builds every course-dependent mesh from ramps / r
   }
   // ---------- Rings: hoops (speed boost when centred) and portals (scene change) ----------
   ringObjs = rings.map(g => { // rings: a thick paper hoop with an ink edge, a soft glow inside and a few lights drifting round it
-    const portal = g.kind === 'portal', base = portal ? 0xcdb4ff : 0xffc9a0, grp = new THREE.Group();
+    const portal = g.kind === 'portal', booster = g.kind === 'boost', base = portal ? 0xcdb4ff : booster ? 0x7df0dc : 0xffc9a0, grp = new THREE.Group();
     const tg = new THREE.TorusGeometry(g.R, g.R * (portal ? 0.09 : 0.1), 12, 56);
     const torus = new THREE.Mesh(tg, FUSION ? new THREE.MeshToonMaterial({ color: base, emissive: portal ? 0x5a4a90 : 0x7a4a38, gradientMap: TOON, fog: false }) : new THREE.MeshBasicMaterial({ color: base, fog: false }));
     const hull = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0x5a2f6e, side: THREE.BackSide, fog: false })); hull.scale.set(1.0, 1.0, 1.0); hull.scale.multiplyScalar(1.14);
-    const disc = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexA(), color: portal ? 0xd8c8ff : 0xffe2b0, transparent: true, opacity: portal ? 0.5 : 0.35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); disc.scale.set(g.R * 2.6, g.R * 2.6, 1);
+    const disc = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexA(), color: portal ? 0xd8c8ff : booster ? 0xb8fff0 : 0xffe2b0, transparent: true, opacity: portal ? 0.5 : 0.35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); disc.scale.set(g.R * 2.6, g.R * 2.6, 1);
     const halo = new THREE.Group();
     for (let k = 0; k < 8; k++) { const a = k / 8 * 6.2832, sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexA(), color: portal ? 0xe8dcff : 0xfff0c8, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); sp.position.set(Math.cos(a) * g.R * 1.22, Math.sin(a) * g.R * 1.22, 0); sp.scale.setScalar(g.R * 0.2); halo.add(sp); }
     grp.add(torus, hull, disc, halo); grp.position.set(g.x, g.y, g.z); grp.lookAt(g.x + g.nx, g.y + g.ny, g.z + g.nz); addObj(grp);
@@ -2760,7 +2771,7 @@ function frame(now) {
   }
   fovKick += (Math.max(0, Math.min(1, (speed - 500) / 2500)) * 24 - fovKick) * (1 - Math.exp(-dt * 3)); // FOV widens with speed
   { gS += (gOf(speed) * fxAmt - gS) * (1 - Math.exp(-dt * 1.2)); camera.fov = baseFov + fovOff + (intro.on ? intro.fov * intro.k : 0) + fovKick + warpK * 13 + gS * 9; } camera.updateProjectionMatrix(); // warpK: the extra zoom-out at top speed. No roll, shake or wobble from the g-force look: the view stays steady
-  try { updateMains(dt); updateInk(); } catch (e) { mains = null; console.error('updateMains', e); } updateFlow(dt); drawFlow(); updateNpcs(now); updateBeams(dt); if (FXPART) { updateBirds(now, speed, dt); updateDrops(speed); updateSpecks(speed, dt); updateStreaks(speed); updateContrails(speed, dt); updateFire(dt); updateSkid(dt); } updateWarp(speed, now); musicAhead(); tickTheme(dt); updateSky(dt, now); updateRings(dt, now); Music.setSpeed(speed + (flow.on ? 700 : 0));
+  try { updateMains(dt); updateInk(); } catch (e) { mains = null; console.error('updateMains', e); } updateFlow(dt); drawFlow(); updateNpcs(now); updateBeams(dt); if (FXPART) { updateBirds(now, speed, dt); updateDrops(speed); updateSpecks(speed, dt); updateStreaks(speed); updateContrails(speed, dt); updateFire(dt); updateSkid(dt); } updateWarp(speed, now); musicAhead(); tickTheme(dt); updateSky(dt, now); updateRings(dt, now); updateWorld(dt, now); Music.setSpeed(speed + (flow.on ? 700 : 0));
   const hue = Math.max(0, Math.min(1, (speed - 500) / 2500));
   if (now - hudT > 90) { hudT = now; { const cl = (x) => Math.max(0, Math.min(1, x)), u1 = cl((speed - 500) / 3500), u2 = cl((speed - 4000) / 2000), u3 = cl((speed - 6000) / 2500), deg = (((180 + 110 * u1 + 100 * u2 - 32 * u3) % 360) + 360) % 360, gl = cl((speed - 3800) / 2200 + 0.4 * u3); // cyan -> violet by 4k, then pink -> hot orange by 6k, glowing
     speedEl.style.color = `hsl(${deg.toFixed(0)},${(90 * cl((speed - 500) / 1500)).toFixed(0)}%,${(100 - 30 * cl((speed - 500) / 3000) + 10 * u2).toFixed(0)}%)`; speedEl.style.textShadow = gl > 0.02 ? `0 2px 6px #000a, 0 0 ${(6 + 14 * gl).toFixed(0)}px hsl(${deg.toFixed(0)},100%,60%)` : ''; } speedEl.innerHTML = Math.round(speed) + ' <small>u/s</small>'; } // the speed readout updates about 11 times a second, not every frame (each DOM write costs a style pass on iOS)
