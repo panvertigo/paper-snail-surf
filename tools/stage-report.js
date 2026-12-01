@@ -17,4 +17,4 @@ function report(label, opt) {
 }
 const rows = report('good bot (100ms):', { hold: 10 });
 console.log('piece  t(s)  speed  kind'); for (const x of rows) console.log(String(x.piece).padStart(4), String(x.t).padStart(6), String(x.speed).padStart(6), ' ', x.kind);
-for (const [name, o] of [['300ms bot', { hold: 30 }], ['sloppy 30% lifts, checkpoints', { hold: 20, lift: 0.3, checkpoints: true, seed: 3 }], ['sloppy 50% lifts, checkpoints', { hold: 30, lift: 0.5, checkpoints: true, seed: 5 }]]) { const o2 = trial(400, o); console.log(name + ':', JSON.stringify(o2)); }
+for (const [name, o] of [['300ms bot', { hold: 30 }], ['sloppy 30% lifts', { hold: 20, lift: 0.3, seed: 3 }], ['sloppy 50% lifts', { hold: 30, lift: 0.5, seed: 5 }]]) { const o2 = trial(400, o); console.log(name + ':', JSON.stringify(o2)); }

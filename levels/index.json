@@ -8,20 +8,5 @@
   "file": "ink",
   "name": "The Ink (prototype)",
   "author": "Paper Snail Surf"
- },
- {
-  "file": "remix-10x",
-  "name": "10x Remix",
-  "author": "Remix of surf_10x_final (Wof-)"
- },
- {
-  "file": "remix-japan",
-  "name": "Japan Remix",
-  "author": "Remix of surf_japan_v2 (Monkey Die)"
- },
- {
-  "file": "remix-machine",
-  "name": "Machine Remix",
-  "author": "Remix of surf_machine (Z-machine)"
  }
 ]

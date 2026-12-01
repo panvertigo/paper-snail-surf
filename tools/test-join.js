@@ -11,7 +11,7 @@ for (const [name, pieces] of Object.entries(stages)) {
   Object.keys(require.cache).forEach(k => { if (/harness|map-bot/.test(k)) delete require.cache[k]; });
   const H = require('../verifier/harness.js').load(path.join(__dirname, '..', 'index.html')); const trial = require('./map-bot.js')(() => H());
   let last = 0, prevSp = 0, seams = [], airSeam = 0, tk = 0;
-  const r = trial(400, { hold: 10, checkpoints: true, onTick: (G) => { const st = G.g(), sp = Math.hypot(G.vel.x, G.vel.y, G.vel.z); tk++;
+  const r = trial(400, { hold: 10, onTick: (G) => { const st = G.g(), sp = Math.hypot(G.vel.x, G.vel.y, G.vel.z); tk++;
     if (st.lastTouched !== last && st.lastTouched < 3) { seams.push([last + '->' + st.lastTouched, Math.round(prevSp), Math.round(sp), !st.contactN]); last = st.lastTouched; } prevSp = sp; } });
-  console.log(name + ': ' + r.res + ' ' + r.t + ' s, falls ' + r.falls + ' | seams (from->to, speed before, after, airborne): ' + seams.map(s => s.join(' ')).join(' ; '));
+  console.log(name + ': ' + r.res + ' ' + r.t + ' s | seams (from->to, speed before, after, airborne): ' + seams.map(s => s.join(' ')).join(' ; '));
 }

@@ -18,7 +18,7 @@ for (const L of [1, 2, 3]) {
       const s = [];
       const res = trial(400, { hold: r.hold, lift: r.lift, seed, init: G => { const r0 = G.ramps[0], rt = G.rightOf(r0.h0); G.pos.x += rt[0] * r.lat; G.pos.z += rt[2] * r.lat; },
         onTick: (G, t) => { if (Math.round(t / 0.01) % 10 === 0) { const c = G.g().contactN || [0, 1, 0]; s.push(Math.round(G.pos.x), Math.round(G.pos.y), Math.round(G.pos.z), Math.round(c[0] * 100), Math.round(c[1] * 100), Math.round(c[2] * 100)); } } });
-      if (res.res === 'done' && res.falls === 0) best = { n: r.n, c: r.c, t: res.t, s };
+      if (res.res === 'done') best = { n: r.n, c: r.c, t: res.t, s };
     }
     if (!best) { console.log('L' + L, r.n, 'no clean run'); continue; }
     out[L].push(best); console.log('L' + L, best.n, best.t + 's', best.s.length / 6, 'samples');

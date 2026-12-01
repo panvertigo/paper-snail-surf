@@ -2,14 +2,14 @@
 // The simulated player used by sim.js and the golden-replay recorder. mk() returns a fresh sim (see harness.js).
 module.exports=function(mk){
 const wrap=a=>((a+Math.PI*3)%(Math.PI*2))-Math.PI;
-function trial(aa,{hold=10,maxTurn=3,lift=0,seed=1,checkpoints=false,tmax=300,rec=null,onTick=null,init=null,noAir=false,line=0.5}={}){
+function trial(aa,{hold=10,maxTurn=3,lift=0,seed=1,tmax=300,rec=null,onTick=null,init=null,noAir=false,line=0.5}={}){
   const G=mk(); const {P,ramps,fin,pos,vel,SLOPE,local,ridgeAt,rightOf}=G; P.airaccel=aa; G.spawnOn(0); if(init) init(G);
   let rnd=seed; const rand=()=>(rnd=(rnd*16807)%2147483647)/2147483647;
-  let t=0, plan={s:0}, falls=0, vmax=0, speedSum=0, n=0;
+  let t=0, plan={s:0}, vmax=0, speedSum=0, n=0;
   while(t<tmax){
     const st=G.g();
     if(st.state==='done') break;
-    if(st.state==='fail'){ if(!checkpoints) break; falls++; (globalThis.__fallLog=globalThis.__fallLog||[]).push(st.lastTouched); G.spawnOn(st.cpRamp); G.setState('run'); continue; }
+    if(st.state==='fail') break; // no checkpoints: the first fall ends the run
     const tick=Math.round(t/P.dt);
     if(tick%hold===0){
       const lt=st.lastTouched;
@@ -36,6 +36,6 @@ function trial(aa,{hold=10,maxTurn=3,lift=0,seed=1,checkpoints=false,tmax=300,re
     else {  } // hold, no swipe
     if(onTick) onTick(G,t); if(rec) rec.push(G.cmd.turn,G.cmd.touch,G.cmd.key); G.step(); t+=P.dt; const sp=Math.hypot(vel.x,vel.z); vmax=Math.max(vmax,sp); speedSum+=sp; n++;
   }
-  return {res:G.g().state==='done'?'done':'fail', t:+t.toFixed(1), falls, lt:G.g().lastTouched, of:ramps.length, vmax:vmax|0, vavg:(speedSum/n)|0};
+  return {res:G.g().state==='done'?'done':'fail', t:+t.toFixed(1), lt:G.g().lastTouched, of:ramps.length, vmax:vmax|0, vavg:(speedSum/n)|0};
 }
 return trial;};

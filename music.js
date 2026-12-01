@@ -5,7 +5,7 @@
 (function () {
   const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
   let ctx = null, master = null, sfxBus = null, cfg = null, bufs = {}, ready = false, loading = null;
-  let cur = null, pending = null, wanted = null, groups = [], timer = null, speed = 0, events = [], deferredAt = null, progress = 0, ending = false;
+  let cur = null, pending = null, wanted = null, groups = [], timer = null, speed = 0, events = [], deferredAt = null, progress = 0, ending = false, longSong = false;
   let musicVol = 0.7, sfxVol = 0.8;
   const MUS_MAX = 0.4, musGain = v => MUS_MAX * Math.pow(Math.max(0, Math.min(1, v)), 1.5); // the slider 0..1 maps to a gain that tops out around -8 dB and rises gently: 100 percent used to be far too loud
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -119,9 +119,9 @@
 
   // linear (hybrid) policy: the song plays in order, phrase by phrase, steered by course progress (0..1). Ahead of the course: replay the phrase. Far behind: jump to where the course is. The last entry loops.
   const STRAIGHT = true; // songs play straight through in manifest order (set false for the progress-steered hybrid: replay when ahead of the course, jump when far behind)
-  function order() { return (cfg.linearLong && events.filter(e => e.ev === 'checkpoint').length >= 5 && cfg.linearLong) || cfg.linear; } // a long level (5+ checkpoints) plays the full song order
+  function order() { return (longSong && cfg.linearLong) || cfg.linear; } // a long level (stage meta longSong) plays the full song order
   function linearNext() {
-    const o = order(), i = o.indexOf(cur.id), nh = cfg.noHold || []; if (i < 0) return cur.next || null; if (i >= o.length - 1) return null;
+    const o = order(), i = o.indexOf(cur.id), nh = cfg.noHold || []; if (i < 0) return cur.next || null; if (i >= o.length - 1) { const st = (cfg.triggers || []).find(x => x.on === 'start'); return st ? st.section : o[0]; } // a splat keeps the song going across attempts, so it goes round again instead of falling silent (a finish ends it: see end())
     const nx = i + 1; if (STRAIGHT) return o[nx]; // straight through: no replays, no jumps, whatever the rider does
     let target = clamp(Math.round(progress * (o.length - 1)), 0, o.length - 1);
     if (i >= 1 && nx > target + (cfg.hold ?? 1) && !nh.includes(o[i])) return o[i]; // ahead of the course: replay this phrase (never a riser: it only makes sense played once)
@@ -136,6 +136,7 @@
   const Music = globalThis.Music = {
     load, unlock,
     setEvents(list) { events = list; },
+    setLong(v) { longSong = v; },
     goto(id, o = {}) {
       wanted = id; if (!cfg || !ready) return; if (!cfg.sections[id]) return;
       if (!cur) return; // tick() starts it

@@ -14,7 +14,7 @@ for (const [name, pieces] of Object.entries(shapes)) {
   globalThis.SURF_LEVEL = 'custom'; globalThis.SURF_STAGE = { name, scenery: 'plain', theme0: 0, pieces };
   try {
     const H = require('../verifier/harness.js').load(path.join(__dirname, '..', 'index.html')); const trial = require('./map-bot.js')(() => H());
-    const r = trial(400, { hold: 10, checkpoints: true }); console.log((r.res === 'done' ? 'OK  ' : 'FAIL') + ' ' + name + ' : ' + r.res + ' ' + r.t + ' s, falls ' + r.falls + ', vmax ' + r.vmax); if (r.res === 'done') ok++;
+    const r = trial(400, { hold: 10 }); console.log((r.res === 'done' ? 'OK  ' : 'FAIL') + ' ' + name + ' : ' + r.res + ' ' + r.t + ' s, last piece ' + (r.lt + 1) + ', vmax ' + r.vmax); if (r.res === 'done') ok++;
   } catch (e) { console.log('ERR  ' + name + ' : ' + e.message); }
   Object.keys(require.cache).forEach(k => { if (/harness|map-bot/.test(k)) delete require.cache[k]; });
 }

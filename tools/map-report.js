@@ -14,8 +14,8 @@ globalThis.SURF_LEVEL = 'custom';
 function load() { globalThis.SURF_STAGE = stage; const H = require('../verifier/harness.js').load(path.join(__dirname, '..', 'index.html')); return require('./map-bot.js')(() => H()); }
 function run(trial, o) {
   const rec = { first: {}, entry: {}, air: {}, ticks: 0, airTicks: 0, speeds: [], cps: null };
-  const r = trial(400, { checkpoints: true, ...o, onTick: (G, t) => {
-    const st = G.g(), lt = st.lastTouched, sp = Math.hypot(G.vel.x, G.vel.z); rec.cps = G.checkpoints;
+  const r = trial(400, { ...o, onTick: (G, t) => {
+    const st = G.g(), lt = st.lastTouched, sp = Math.hypot(G.vel.x, G.vel.z);
     if (rec.first[lt] === undefined) { rec.first[lt] = t; rec.entry[lt] = sp; }
     rec.ticks++; if (!st.contactN) { rec.airTicks++; rec.air[lt] = (rec.air[lt] || 0) + G.P.dt; } rec.speeds.push(sp);
   } });
@@ -45,16 +45,16 @@ if (TUNE) {
 const trial = load(), n = stage.pieces.length;
 const g = good(trial), G0 = g.rec;
 console.log('== ' + (stage.name || file) + ' : ' + n + ' pieces');
-console.log('good bot (100 ms): ' + g.r.res + ' ' + g.r.t + ' s, falls ' + g.r.falls + ', vmax ' + g.r.vmax + ', vavg ' + g.r.vavg + ', speed p50/p90 ' + (pct(G0.speeds, 0.5) | 0) + '/' + (pct(G0.speeds, 0.9) | 0));
-const cps = G0.cps || [], marks = [0, ...cps.map(c => G0.first[c]), g.r.t]; console.log('  sections (s): ' + marks.slice(1).map((m, i) => (m - marks[i]).toFixed(1)).join(' / ') + '   checkpoints at ramps ' + cps.join(','));
+console.log('good bot (100 ms): ' + g.r.res + ' ' + g.r.t + ' s, vmax ' + g.r.vmax + ', vavg ' + g.r.vavg + ', speed p50/p90 ' + (pct(G0.speeds, 0.5) | 0) + '/' + (pct(G0.speeds, 0.9) | 0));
 console.log('  air share: ' + (100 * G0.airTicks / G0.ticks).toFixed(0) + '%');
 if (PERIOD) { let ok = 0, tot = 0; const bad = []; for (let i = 0; i < n - 1; i++) { if (isSkip(i) || stage.pieces[i].turn || (stage.pieces[i + 1] && stage.pieces[i + 1].turn) || G0.first[i] === undefined || G0.first[i + 1] === undefined) continue; const p = G0.first[i + 1] - G0.first[i]; tot++; if (Math.abs(p - PERIOD) <= 0.15 * PERIOD) ok++; else bad.push(i + ':' + p.toFixed(1)); } console.log('  cadence (period ' + PERIOD + ' s +/-15%): ' + ok + '/' + tot + ' = ' + (100 * ok / tot).toFixed(0) + '%' + (bad.length ? '   off: ' + bad.join(' ') : '')); }
-const slow = run(trial, { hold: 30 }); { const fl = {}; (globalThis.__fallLog || []).forEach(x => fl[x] = (fl[x] || 0) + 1); console.log('  falls from ramp (good bot): ' + (Object.keys(fl).map(k => k + 'x' + fl[k]).join(' ') || 'none')); } globalThis.__fallLog = [];
-console.log('300 ms bot: ' + slow.r.res + ' ' + slow.r.t + ' s, falls ' + slow.r.falls);
+if (g.r.res !== 'done') console.log('  good bot died on piece ' + (g.r.lt + 1));
+const slow = run(trial, { hold: 30 });
+console.log('300 ms bot: ' + slow.r.res + ' ' + slow.r.t + ' s, last piece ' + (slow.r.lt + 1));
 const entries = {}; const add = rec => { for (const k in rec.entry) (entries[k] = entries[k] || []).push(rec.entry[k]); }; add(G0); add(slow.rec);
-let fin = 0, fs_ = 0, clean = 0; for (let i = 1; i <= 30; i++) { const o = run(trial, { hold: 10, lift: 0.15, seed: i }); if (o.r.res === 'done') { fin++; fs_ += o.r.falls; if (!o.r.falls) clean++; } add(o.rec); }
-console.log('sloppy bots (lift 15%, 30 runs): finished ' + fin + '/30, clean ' + clean + '/30, avg falls ' + (fs_ / Math.max(1, fin)).toFixed(2));
+let fin = 0; for (let i = 1; i <= 30; i++) { const o = run(trial, { hold: 10, lift: 0.15, seed: i }); if (o.r.res === 'done') fin++; add(o.rec); }
+console.log('sloppy bots (lift 15%, 30 runs): finished clean ' + fin + '/30');
 let arcBad = 0; const lines = []; for (let i = 0; i < n; i++) { const p = stage.pieces[i]; if (!p.turn || !entries[i]) continue; const lim = Math.sqrt(1000 * p.R), p90 = pct(entries[i], 0.9), ratio = p90 / lim, trap = TRAP.includes(i); if (ratio > 0.9 && !trap) arcBad++; lines.push('  arc ' + i + ' R' + p.R + ' ' + p.turn + 'deg: p90 ' + (p90 | 0) + ' / limit ' + (lim | 0) + ' = ' + ratio.toFixed(2) + (trap ? ' (intentional trap)' : ratio > 0.9 ? '  <-- over 0.9' : '')); }
 console.log('arcs (entry speed p90 over ' + (2 + 30) + ' runs vs limit): ' + (lines.length ? (arcBad ? arcBad + ' over 0.9 x limit' : 'all within 0.9 x limit') : 'none')); lines.forEach(l => console.log(l));
 if (arg('noair', false)) { let f = 0, tot = 0; for (let i = 1; i <= 10; i++) { const o = run(trial, { hold: 10, noAir: true, seed: i }); tot++; if (o.r.res === 'done') f++; } console.log('no-air-control bot (10 runs, w/ checkpoints): finished ' + f + '/' + tot); }
-const sf = arg('slow-from', null); if (sf !== null) { const a = +sf, b = +arg('slow-to', a); /* a bot that rides near the ridge: slow line */ let f = 0; for (let i = 1; i <= 10; i++) { const o = run(trial, { hold: 10, line: 0.15, seed: i, checkpoints: false }); if (o.r.res === 'done') f++; } console.log('slow-line bot (rides near the ridge, no respawns, 10 runs): finished ' + f + '/10'); }
+const sf = arg('slow-from', null); if (sf !== null) { const a = +sf, b = +arg('slow-to', a); /* a bot that rides near the ridge: slow line */ let f = 0; for (let i = 1; i <= 10; i++) { const o = run(trial, { hold: 10, line: 0.15, seed: i, checkpoints: false }); if (o.r.res === 'done') f++; } console.log('slow-line bot (rides near the ridge, 10 runs): finished ' + f + '/10'); }

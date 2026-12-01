@@ -51,7 +51,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #217 2026-11-30 03:12</div>
+<div id="build">build #218 2026-12-01 01:21</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -106,7 +106,7 @@ try { // courses: #custom (the editor's Play), #course-<id> (my courses), #share
   else if (/^#file-/.test(h)) { id = 'f_' + decodeURIComponent(h.slice(6)); S = Courses.readFileSync(decodeURIComponent(h.slice(6))); }
   if (S) { globalThis.SURF_STAGE = S; globalThis.SURF_LEVEL = 'custom'; globalThis.SURF_COURSE = id; }
 } catch (e) { console.warn('could not load that course', e); }
-// ==PHYSICS START== (shared verbatim with the offline course verifier; needs a V class and onCheckpoint/finish/fail hooks)
+// ==PHYSICS START== (shared verbatim with the offline course verifier; needs a V class and finish/fail hooks)
 // Deterministic math: engines differ in the last bit for sin/cos/atan2/hypot, so replays would diverge across devices (Node vs Chrome already do).
 // These use only + - * / and sqrt, which IEEE 754 makes bit-identical everywhere.
 const DPI = Math.PI, DPIO2 = Math.PI / 2, DPIO2_1 = 1.57079632673412561417e+00, DPIO2_1T = 6.07710050650619224932e-11;
@@ -264,7 +264,7 @@ function face(r, sd, y, L) { // signed distance to face sd (+1 right, -1 left) a
   const f = sd * L.v / r.W + (y - r.oy - zOf(r, L.u)) / r.H - 1;
   FACE.d = f / len; FACE.n = [gx / len, gy / len, gz / len]; return FACE;
 }
-const ramps = [], checkpoints = [], rings = [], walls = [], zones = [];
+const ramps = [], rings = [], walls = [], zones = [];
 let fin, stageMeta = {}, floorY = 0;
 const STAGE_META = {
   1: { music: 'salt', pull: 0.3, fall: 0.5, riskRings: [ // risk hoops: small, worth +200 (+50% dead centre); sit outside and inside the safe line, so you pick them by where you leave the ramp
@@ -272,7 +272,7 @@ const STAGE_META = {
     { piece: 13, d: 3390, s: -210, y: -760, R: 190, boost: 200 }
   ] },
   2: { music: 'fleetwood' }, // track 2: Fleetwood Mac, linear from 2:31 to 4:00
-  5: { scenery: 'descent', music: 'chicago', night: true, pull: 0.3, fall: 0.1 },
+  5: { scenery: 'descent', music: 'chicago', longSong: true, night: true, pull: 0.3, fall: 0.1 },
   3: { scenery: 'descent', music: 'chicago', night: true, pull: 0.3, fall: 0.1, riskRings: [
     { piece: 1, d: 1030, s: 600, y: 90, R: 190, boost: 200 },
     { piece: 1, d: 1770, s: 70, y: -560, R: 190, boost: 200 },
@@ -297,9 +297,8 @@ const STAGES = {};
   // Hand-built stage: one entry per ramp, placed in order. Fields (defaults in brackets):
   //   L: straight length | turn: degrees + R: radius (direction is forced: banked toward the face you ride)
   //   gap [480] and drop [190]: transfer from the previous ramp | zig: zigzag transfer (shift 0.75 W, swap faces)
-  //   W: half-width, carries over [460] | C: net climb (uphill ramp) | cp: checkpoint on this ramp
-  // Speed rules: banked turn holds v < sqrt(1000 R) (R 4500 ~ 2100 u/s). Uphill sits just before a checkpoint;
-  // never put an uphill within 3 ramps after a checkpoint (respawn at 600 u/s soft-locks).
+  //   W: half-width, carries over [460] | C: net climb (uphill ramp) | cp: ignored (there are no checkpoints: every run goes start to finish)
+  // Speed rules: banked turn holds v < sqrt(1000 R) (R 4500 ~ 2100 u/s).
   Object.assign(STAGES, {
     1: [
     // LEVEL 1: wide ramps, long runs, few jumps, one huge easy jump
@@ -442,9 +441,9 @@ const STAGES = {};
 const EDGE = 40, RAMP_CAP = 3000; // extra downhill pull on ramps (stage meta `pull`, fraction of gravity) stops above this speed
 // Skate park profile constants (see parkH below)
 const PK = { r0: 3000, Rq: 3000, s1: 2898, H1: 2224, deckEnd: 7400, kick: 1500, boost: 0.6, vcap: 2500, dk: 0.15 };
-// buildCourse(S, meta): S = array of pieces, or { name, scenery, theme0, pieces }. Rebuilds ramps / checkpoints / rings / fin (the editor calls it again).
+// buildCourse(S, meta): S = array of pieces, or { name, scenery, theme0, pieces }. Rebuilds ramps / rings / walls / fin (the editor calls it again).
 function buildCourse(S, meta) {
-  ramps.length = 0; checkpoints.length = 0; rings.length = 0;
+  ramps.length = 0; rings.length = 0;
   const STAGE = Array.isArray(S) ? S : S.pieces; stageMeta = Array.isArray(S) ? (meta || {}) : S;
   const FIN_DROP = 800, FIN_GAP = 700;           // leap of faith onto a pad far below
   const st0 = stageMeta.start || {}; let hue = null, x = st0.x || 0, y = st0.y || 0, z = st0.z || 0, h = 0, side = 1, W = 460, tex = 0; // wide early (forgiving), finale slalom narrows to 310 (mastery)
@@ -464,7 +463,6 @@ function buildCourse(S, meta) {
       // a loop entry defaults to rider height (mid-face of the previous ramp); a ramp after a tube puts its mid-face where the exit launch arrives
       y = prev.ey - (p.drop ?? (p.loop ? 20 - 0.42 * prev.H : prev.tube ? 0.5 * (p.W ?? W) * 1.25 + 380 : 190));
       tex += gap;
-      if (p.cp || p.stage) checkpoints.push(ramps.length);
     }
     if (p.side) side = p.side; // explicit face side (+1 right, -1 left): free-placed ramps from imported maps
     if (p.at) { x = p.at[0]; y = p.at[1]; z = p.at[2]; h = (p.at[3] || 0) * Math.PI / 180; } // at: [x, base y, z, heading deg]: place this piece freely instead of chaining it to the previous one
@@ -513,7 +511,7 @@ buildCourse(globalThis.SURF_STAGE || STAGES[globalThis.SURF_LEVEL] || STAGES[1],
 // Sim state. Input arrives only through cmd, consumed once per tick: turn = yaw radians accumulated since the last tick,
 // touch / key = latched strafe signs (-1, 0, 1). A replay is the list of cmd snapshots, one per tick.
 const pos = new V(), vel = new V();
-let stuckTicks = 0, contactN = null, contactTube = false, contactTicks = 0, lastTouched = 0, nextCp = 0, cpRamp = 0, squash = 0;
+let stuckTicks = 0, contactN = null, contactTube = false, contactTicks = 0, lastTouched = 0, squash = 0;
 let yaw = 0, touchStrafe = 0, keyStrafe = 0;
 const cmd = { turn: 0, touch: 0, key: 0, pitch: 0, boost: 0 }; // boost: 1 = double tap this tick (consumed in step) // pitch: -1..1 lean (nose up positive), held like touch / key; replays that predate it read as 0
 // Rocket: a double tap lights it. Thrust along your velocity, shaped u^2(1-u) over rocketTicks (slow start, builds fast, fades); rocketPeak = peak accel (u/s^2); total gain about rocketPeak * 1.97 u/s. One use per rocketCD ticks = 20 s (counted from the trigger).
@@ -524,12 +522,12 @@ let curDst = 0; // destination maps (imported Source maps): the stage you are in
 function gatesOf(k) { return (stageMeta.gates || []).filter(g => (g.st ?? stageMeta.dst0 ?? 0) === k); }
 function spawnAtDst(k) { // a destination: { x, y, z, h (heading deg), v (forward speed, default 600), lift }: you appear there and drop onto the ramps below
   const D = stageMeta.dsts[k], hh = (D.h || 0) * Math.PI / 180, dd = dirOf(hh), sv = D.v ?? 600;
-  pos.set(D.x, D.y + (D.lift || 0), D.z); vel.set(dd[0] * sv, D.lift ? 450 : 0, dd[2] * sv); yaw = hh; curDst = k; gateN = 0; // lift: a small hop out of a spawn room (the snail cannot walk over a lip) lastTouched = 0; contactN = null; contactTicks = 0; stuckTicks = 0; rocket.t = -1;
+  pos.set(D.x, D.y + (D.lift || 0), D.z); vel.set(dd[0] * sv, D.lift ? 450 : 0, dd[2] * sv); yaw = hh; curDst = k; gateN = 0; /* lift: a small hop out of a spawn room (the snail cannot walk over a lip) */ lastTouched = 0; contactN = null; contactTicks = 0; stuckTicks = 0; rocket.t = -1;
   for (const g of rings) { g.hit = false; g.cool = 0; }
 }
 function spawnOn(i) { // ridge top of ramp i, a hair onto the face you'll ride
   rocket.t = -1;
-  if (stageMeta.dsts) { if (i === 0) { curDst = stageMeta.dst0 || 0; cpRamp = 0; } spawnAtDst(curDst); return; } // destination maps: a restart goes to the first stage, a fall back to the current one
+  if (stageMeta.dsts) { if (i === 0) curDst = stageMeta.dst0 || 0; spawnAtDst(curDst); return; } // destination maps: spawnOn(0) restarts at the first destination
   if (stageMeta.park) { // park: start on the wall just under the lip and slide down it
     const x = 0, z = 5650, n = parkNormal(x, z);
     pos.set(x + n[0] * 40, parkH(x, z) + 40, z + n[2] * 40); vel.set(0, 0, -300); yaw = 0; lastTouched = 0; contactN = null; contactTicks = 0; parkTicks = 0;
@@ -740,13 +738,12 @@ function step() {
     const bn = vel.x * nx + vel.y * ny + vel.z * nz; if (bn < 0) { vel.x -= nx * bn; vel.y -= ny * bn; vel.z -= nz * bn; }
   }
   if (stageMeta.park) parkContact();
-  if (nextCp < checkpoints.length && lastTouched >= checkpoints[nextCp]) { cpRamp = checkpoints[nextCp]; nextCp++; onCheckpoint(); }
   if (stageMeta.pushes) for (const q of stageMeta.pushes) { const b = q.b; if (pos.x < b[0] || pos.x > b[3] || pos.y < b[1] || pos.y > b[4] || pos.z < b[2] || pos.z > b[5]) continue; // boosters (Source trigger_push): inside, your speed along the push is raised to its speed
     const d = q.d, a = vel.x * d[0] + vel.y * d[1] + vel.z * d[2]; if (a < q.v) { const k = q.v - a; vel.x += d[0] * k; vel.y += d[1] * k; vel.z += d[2] * k; } }
   if (stageMeta.gates) { const gs = gatesOf(curDst); if (gateN < gs.length) { const b = gs[gateN].b; if (pos.x >= b[0] && pos.x <= b[3] && pos.y >= b[1] && pos.y <= b[4] && pos.z >= b[2] && pos.z <= b[5]) { gateN++; if (typeof onGate === 'function') onGate(gateN, gs.length); } } }
   for (const q of zones) { const b = q.b; if (pos.x < b[0] || pos.x > b[3] || pos.y < b[1] || pos.y > b[4] || pos.z < b[2] || pos.z > b[5]) continue; if (q.st >= 0 && (stageMeta.dsts ? curDst : (rL.stSt ?? 0)) !== q.st) continue; // st: only active in that stage (destination maps: the destination you are in)
     if (q.to !== undefined && stageMeta.gates && gateN < gatesOf(curDst).length && q.to !== curDst) continue; // exits are shut until you have passed this stage's gates
-    if (q.to !== undefined) { if (q.to === 'finish') { finish(); return; } if (q.to === curDst) { fail(); return; } curDst = q.to; cpRamp = 1; if (typeof onStage === 'function') onStage(q.to); spawnAtDst(q.to); return; } // a teleport to destination k: your own stage's start = a fall, another = a new stage
+    if (q.to !== undefined) { if (q.to === 'finish') { finish(); return; } if (q.to === curDst) { fail(); return; } curDst = q.to; if (typeof onStage === 'function') onStage(q.to); spawnAtDst(q.to); return; } // a teleport to destination k: your own stage's start = a fall, another = a new stage
     if (q.go === 'fail') { fail(); return; } if (q.go === 'finish') { finish(); return; } if (q.go === 'next') { const j = (rL.stEnd ?? lastTouched) + 1; if (j < ramps.length) { spawnOn(j); return; } finish(); return; } }
   if (rL.exit) { const L = local(rL, pos.x, pos.z); if (L.u > rL.L + 20) { const j = (rL.stEnd ?? lastTouched) + 1; if (j < ramps.length) { spawnOn(j); return; } finish(); return; } } // exit: off the far end of a stage's last ramp = teleport to the next stage (or the finish)
   let overPad = false;
@@ -775,8 +772,8 @@ const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return
 P.airaccel = +(store.get('surf_aa') || P.airaccel);
 P.sens = +(store.get('surf_sens_v2') || P.sens);
 let turnMode = 'swipe', accAmt = store.get('surf_acc') !== null ? +store.get('surf_acc') : (store.get('surf_sa') === '0' ? 0 : 1.5); // turn control is swipe only (joystick removed from the menu); accAmt: extra turn per pixel at full flick speed (1.5 = 2.5x total, 0 = off)
-const LEVEL = globalThis.SURF_LEVEL, LEVEL_LABEL = LEVEL === 'custom' ? (stageMeta.name || 'Custom stage') : 'Level ' + LEVEL, LKEY = LEVEL + (globalThis.SURF_COURSE ? '_' + globalThis.SURF_COURSE : ''), BK = 'surf_best_L' + LKEY, BFK = 'surf_bestf_L' + LKEY;
-let best = +(store.get(BK) || 0), bestFalls = +(store.get(BFK) || 0);
+const LEVEL = globalThis.SURF_LEVEL, LEVEL_LABEL = LEVEL === 'custom' ? (stageMeta.name || 'Custom stage') : 'Level ' + LEVEL, LKEY = LEVEL + (globalThis.SURF_COURSE ? '_' + globalThis.SURF_COURSE : ''), BK = 'surf_run_L' + LKEY, RK = 'surf_reach_L' + LKEY, GK = 'surf_rghost_L' + LKEY; // new keys: times set under the old checkpoint rules do not count
+let best = +(store.get(BK) || 0), reach = +(store.get(RK) || 0); // reach: the furthest you have got (percent of the course) before finishing
 
 // ---------- Scene ----------
 // Quality switches for finding what is slow on a device: ?lite (everything below at once), ?pr=1.5 (render scale), ?aa=0, ?grain=0, ?town=0, ?fx=0 (sparkles, specks, birds, wind), ?perf (live stats). Defaults are unchanged.
@@ -903,13 +900,13 @@ function applyScenery(on) {
   else if (FUSION) setTheme(0, true); else setThemeOld(0, true);
 }
 
-let courseObjs = [], gates = [], ringObjs = [];
+let courseObjs = [], ringObjs = [];
 const _pc = new THREE.Color();
 const addObj = o => { scene.add(o); courseObjs.push(o); return o; };
 function clearCourse() {
   for (const o of courseObjs) { scene.remove(o); o.traverse(n => { if (n.geometry) n.geometry.dispose();
     if (n.material) for (const m of Array.isArray(n.material) ? n.material : [n.material]) { if (m.map && m.map !== moonTexC && m.map !== earthTexC) m.map.dispose(); m.dispose(); } }); }
-  courseObjs = []; gates = []; ringObjs = [];
+  courseObjs = []; ringObjs = [];
 }
 let moonTexC = null, earthTexC = null;
 function sceneryTex() {
@@ -1565,11 +1562,9 @@ function updateSky(dt, now) {
   const fx = document.createElement('div'); fx.id = 'lookfx'; fx.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:0;background:url(' + c.toDataURL() + ');';
   if (FUSION && GRAIN) document.body.insertBefore(fx, renderer.domElement.nextSibling);
 }
-let _gateTex = null, _glowTex = null;
+let _glowTex = null;
 function glowTexA() { if (!_glowTex) { const N = 256, d = new Uint8Array(N * N * 4); /* built from raw numbers, not a canvas: iOS un-premultiplies canvas pixels on upload, which turns faint alpha into coloured speckle */ for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = Math.min(1, Math.hypot((x + 0.5) / N * 2 - 1, (y + 0.5) / N * 2 - 1)), o = (y * N + x) * 4, a = u >= 1 ? 0 : Math.pow(1 - u, 2.2) * (1 - Math.pow(u, 6)); d[o] = d[o + 1] = d[o + 2] = 255; d[o + 3] = Math.round(255 * a); } _glowTex = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); _glowTex.minFilter = _glowTex.magFilter = THREE.LinearFilter; _glowTex.generateMipmaps = false; _glowTex.needsUpdate = true; } return _glowTex; }
 const padFx = []; // per-frame animations of the finish light and the cannon whirl
-let _shaftTex = null;
-function shaftTex() { if (!_shaftTex) { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 64, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 128); x.globalCompositeOperation = 'destination-in'; const v = x.createLinearGradient(0, 0, 0, 128); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(0.35, 'rgba(0,0,0,1)'); v.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = v; x.fillRect(0, 0, 64, 128); _shaftTex = new THREE.CanvasTexture(c); } return _shaftTex; }
 function buildScene() { // (re)builds every course-dependent mesh from ramps / rings / fin; the editor calls this after each edit
   clearCourse(); buildClouds();
   if (MESH.on) { // imported map: the exact triangles. Surf faces in paper blue (shade by height), floors sand, walls lilac grey. One-sided (as authored, front = toward the air), so walls and
@@ -1663,16 +1658,6 @@ function buildScene() { // (re)builds every course-dependent mesh from ramps / r
     g.setIndex(idx); g.computeVertexNormals();
     const t = FUSION ? rampPaperTex('#8a92c8') : gridTex('#ffffff', '#9aa3c8'); addObj(new THREE.Mesh(g, FUSION ? new THREE.MeshToonMaterial({ map: t, vertexColors: true, color: 0xc8c8c8, gradientMap: TOON }) : new THREE.MeshLambertMaterial({ map: t, vertexColors: true, color: 0xb8b8b8 })));
   }
-  gates = checkpoints.map((i, gi) => { // checkpoint: a drift of fireflies hovering across the ramp with a soft shaft of light; they turn mint once you have passed
-    const r = ramps[i], N = 70, base = new Float32Array(N * 3), ph = new Float32Array(N), arr = new Float32Array(N * 3), sd0 = gi * 977 + 13; let sd = sd0; const rn = () => (sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296;
-    for (let k = 0; k < N; k++) { base[k * 3] = (rn() * 2 - 1) * r.W * 1.15; base[k * 3 + 1] = rn() * r.W * 1.5; base[k * 3 + 2] = (rn() - 0.5) * 160; ph[k] = rn() * 6.28; }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: Math.max(90, r.W * 0.16), map: glowTexA(), color: 0xffe2a0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true, fog: false })); pts.frustumCulled = false;
-    const sh = new THREE.Mesh(new THREE.PlaneGeometry(r.W * 0.9, r.W * 3.4), new THREE.MeshBasicMaterial({ map: shaftTex(), color: 0xffe2a0, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); sh.position.y = r.W * 1.3;
-    const grp = new THREE.Group(); grp.add(pts, sh); grp.position.set(r.sx, r.oy + r.H * 0.1, r.sz); grp.rotation.y = r.h0; addObj(grp);
-    grp.material = pts.material; grp.userData = { pts, sh, base, ph, arr, geo }; // .material lets the existing checkpoint code tint the whole gate
-    return grp;
-  });
   if (!stageMeta.park) { // finish pad
     const w = fin.half * 2, d = fin.u1 - fin.u0;
     const t = gridTex('#efdcb8', '#cfae7c'); t.repeat.set(w / 256, d / 256); // warm clay paper, not a green lawn
@@ -1735,7 +1720,6 @@ function buildScene() { // (re)builds every course-dependent mesh from ramps / r
 }
 function updateRings(dt, now) {
   for (const f of padFx) f(dt, now);
-  for (const g of gates) { const u = g.userData, n = u.ph.length; for (let k = 0; k < n; k++) { const p = u.ph[k]; u.arr[k * 3] = u.base[k * 3] + Math.sin(now / 1300 + p) * 40; u.arr[k * 3 + 1] = u.base[k * 3 + 1] + Math.sin(now / 1700 + p * 2) * 55 + now % 1 * 0; u.arr[k * 3 + 2] = u.base[k * 3 + 2] + Math.cos(now / 1500 + p) * 30; } u.geo.attributes.position.needsUpdate = true; }
   for (let i = 0; i < rings.length; i++) {
     const g = rings[i], o = ringObjs[i]; o.fx = Math.max(0, o.fx - dt * 1.5);
     o.grp.scale.setScalar(g.hit ? 1 + o.fx * 0.25 : 1 + 0.03 * Math.sin(now / 280 + i));
@@ -1841,7 +1825,7 @@ function npcFeel(o, speed, now, k) { // stretch and eye sweep like the player, m
 const tmpU = new THREE.Vector3();
 if (typeof LEVEL === 'number' && !/^#edit/.test(location.hash)) {
   for (const r of (globalThis.RACERS && RACERS[LEVEL]) || []) { const o = makeNpc(r.c, 1.25); o.s = r.s; o.n = r.s.length / 6; npcs.racers.push(o); }
-  try { const gs = JSON.parse(store.get('surf_ghost_L' + LKEY) || 'null'); if (gs && gs.length > 12 && !stageMeta.park) { // your best run, as a see-through snail
+  try { const gs = JSON.parse(store.get(GK) || 'null'); if (gs && gs.length > 12 && !stageMeta.park) { // your best run, as a see-through snail
     const o = makeNpc(0xffffff, 1.25); o.g.traverse(m => { if (m.material && !Array.isArray(m.material)) { m.material.transparent = true; m.material.opacity = 0.45; } else if (Array.isArray(m.material)) m.material.forEach(q => { q.transparent = true; q.opacity = 0.45; }); });
     o.s = gs; o.n = gs.length / 6; o.ghost = true; npcs.racers.push(o); } } catch (e) {}
 }
@@ -2360,15 +2344,15 @@ function onRing(g, off) {
   if (g.kind === 'portal') { if (!FUSION) { setThemeOld(g.theme); fovKick += 16; toast('Portal'); Sfx.portal(); } Music.trigger('portal', g.theme); } // in the fusion look portals are invisible and do nothing
   else { flowGain(off < 0.25 ? 300 : 120, off < 0.25 ? 0.15 : 0.08); Sfx.hoop(1 - off * off); }
 }
-let fingerDown = false, falls = 0, ghostRec = [], ghostTick = 0; // your run as a 10 Hz position track: the best one is saved as your ghost
-let musicArm = true, musicT = -1;
+let fingerDown = false, ghostRec = [], ghostTick = 0; // your run as a 10 Hz position track: the best one is saved as your ghost
+let musicArm = true, musicT = -1, flyStart = false;
 START_DROP = 1600, mat = { wait: false, t: -1, dur: 1.1, land: -1, rel: 0 }; // the snail materialises in the air START_DROP above the ramp (about 2 s of free fall at gravity 800) when you press
 let camPush = 0, camMinD = 1e9; const CAM_CLEAR = 340; // vertical clearance: a 51 degree face is only 0.63 of that perpendicular, and the near plane is 120
 let state = 'ready', tRun = 0, acc = 0, fovKick = 0;
 const $ = id => document.getElementById(id);
 const msg = $('msg');
 function showMsg(html) { msg.innerHTML = html; msg.style.display = html ? 'block' : 'none'; }
-function toast(t) { if (!stageMeta.park && !/^Checkpoint/.test(t)) return; /* score pop-ups (Air, Clean, Spin, Loop, flow) only where the style bar is shown */ const e = $('toast'); e.textContent = t; e.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.opacity = 0, 1200); }
+function toast(t) { if (!stageMeta.park) return; /* score pop-ups (Air, Clean, Spin, Loop, flow) only where the style bar is shown */const e = $('toast'); e.textContent = t; e.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.opacity = 0, 1200); }
 let rktLast = '';
 function rocketHud(now) { // bar under the speed: burning = orange draining, recharging = blue filling, ready = green
   const el = $('rkt'); let fill, col, txt;
@@ -2379,51 +2363,33 @@ function rocketHud(now) { // bar under the speed: burning = orange draining, rec
   const b = el.firstChild; b.style.transform = 'scaleX(' + fill + ')'; b.style.background = col; el.lastChild.textContent = txt;
 }
 function hud() {
-  $('best').textContent = LEVEL_LABEL + (best ? '  ·  Best ' + best.toFixed(2) + 's' + (bestFalls ? ' (' + bestFalls + ' falls)' : ' clean') : '');
-  $('prog').textContent = stageMeta.park ? 'Free skate' : 'Checkpoint ' + nextCp + '/' + checkpoints.length + (falls ? '  ·  falls ' + falls : '');
+  $('best').textContent = LEVEL_LABEL + (best ? '  ·  Best ' + best.toFixed(2) + 's' : '');
+  $('prog').textContent = stageMeta.park ? 'Free skate' : progressPct() + '%' + (best || !reach ? '' : '  ·  furthest ' + reach + '%'); // no checkpoints: how far you are, and (until you have finished once) how far you have ever got
 }
 let pitchVis = 0;
 const START_MSG = ''; // no on-screen instructions when loading in
-// Music anticipation: the next song section starts a little BEFORE the checkpoint (when the snail is on pace to reach it), and the outro starts early enough to end as the stage does.
-// Progress along the course is measured in ground distance; the time left is that distance over the current speed.
-const cumD = []; let totalS = 0, aheadCp = -1, aheadFin = false;
+// Progress along the course is measured in ground distance.
+const cumD = []; let totalS = 0, aheadFin = false;
 function measureCourse() { let a = 0; cumD.length = 0; ramps.forEach((r, i) => { if (i > 0) { const p = ramps[i - 1]; a += Math.hypot(r.sx - p.ex, r.sz - p.ez); } cumD[i] = a; a += r.L; }); totalS = a + 700; }
 measureCourse();
-const sHist = []; // recent (time, course position) samples: the pace you are really keeping, which is what the time left should be judged by
-function musicAhead(speed) {
-  if (state !== 'run' || !stageMeta.music || stageMeta.park || !Music.ready) { sHist.length = 0; return; }
-  const r = ramps[lastTouched], s = cumD[lastTouched] + Math.max(0, Math.min(r.L, Math.hypot(pos.x - r.sx, pos.z - r.sz))), tn = performance.now() / 1000;
-  Music.setProgress(totalS > 0 ? s / totalS : 0); sHist.push([tn, s]); while (sHist.length > 2 && tn - sHist[0][0] > 8) sHist.shift();
-  const h0 = sHist[0], vMeas = tn - h0[0] > 3 ? Math.max(0, (s - h0[1]) / (tn - h0[0])) : 0;
-  const v = Math.max(speed, vMeas, 1800) * 1.08; // judge by the faster of now and the last 8 s (a run at 3-4k stays there), never below 1800, a little optimistic so the music is early rather than late
-  if (nextCp < checkpoints.length) {
-    const ci = checkpoints[nextCp], eta = (cumD[ci] - s) / v, br = Music.bridgeLen(nextCp + 1, eta);
-    // fire when waiting for the next phrase line after this one would land the new section well after the checkpoint: it then lands at, or a few seconds before, the checkpoint
-    if (aheadCp !== nextCp && lastTouched >= ci - 30 && eta < Music.waitFor('phrase') + br + 0.6 * Music.phrase()) { aheadCp = nextCp; Music.trigger('approach', nextCp + 1, eta); }
-  } else if (!aheadFin) {
-    const len = Music.lenFor('finish'), eta = (totalS - s) / v;
-    if (false && len && eta <= Music.waitFor(Music.finishQ()) + len + 1.7) { aheadFin = true; Music.trigger('finishNear'); } // the outro ends as the stage does
-  }
-}
-function resetRun() {
+function courseDist() { const r = ramps[lastTouched]; return cumD[lastTouched] + Math.max(0, Math.min(r.L, Math.hypot(pos.x - r.sx, pos.z - r.sz))); }
+function progressPct() { return state === 'done' ? 100 : !cumD.length || (state === 'ready' && tRun === 0) ? 0 : Math.max(0, Math.min(99, Math.floor(100 * courseDist() / totalS))); }
+function musicAhead() { if (state === 'run' && stageMeta.music && !stageMeta.park && Music.ready) Music.setProgress(totalS > 0 ? courseDist() / totalS : 0); }
+// Every run goes start to finish: a reset and a splat put you back at the same start. The only difference is the song, which a splat never touches.
+function toStart(keepMusic) {
   intro.on = false; rocket.cd = 0; rocket.t = -1;
-  setLoop(false); flowReset(); ghostRec = []; ghostTick = 0; nextCp = 0; cpRamp = 0; falls = 0; tRun = 0; trail.length = 0; aheadCp = -1; aheadFin = false; state = 'ready'; touchStrafe = cmd.touch = 0; cmd.pitch = 0; cmd.turn = 0;
-  gates.forEach(g => { g.material.color.set(0xffe2a0); g.userData.sh.material.color.set(0xffe2a0); });
-  spawnOn(0); if (!stageMeta.dsts) pos.y += START_DROP; prevPos.copy(pos); mat.wait = !stageMeta.spawn && !stageMeta.park; mat.t = -1; setTheme(0, true); Music.stop(0.2); musicArm = true; musicT = -1; if (mat.wait) yaw -= 0.0175; // the drop starts with the nose 3 degrees right of the path: air steering flips direction when the nose is within about 3 degrees of the path, so a nose exactly on it makes the first small swipes do nothing or the wrong thing // the song starts a moment after the snail lands on the first ramp, not on the tap; stopping first means no old audio under the new start
-  showMsg(START_MSG);
-  hud();
+  setLoop(false); flowReset(); ghostRec = []; ghostTick = 0; tRun = 0; trail.length = 0; aheadFin = false; flyStart = false; state = 'ready'; touchStrafe = cmd.touch = 0; cmd.pitch = 0; cmd.turn = 0;
+  spawnOn(0); if (!stageMeta.dsts) pos.y += START_DROP; prevPos.copy(pos); mat.wait = !stageMeta.spawn && !stageMeta.park; mat.t = -1; setTheme(0, true); /* the drop starts with the nose 3 degrees right of the path: air steering flips direction when the nose is within about 3 degrees of the path, so a nose exactly on it makes the first small swipes do nothing or the wrong thing */ if (mat.wait) yaw -= 0.0175;
+  if (!keepMusic) Music.stop(0.2); /* the song starts a moment after the snail lands on the first ramp, not on the tap; stopping first means no old audio under the new start */ musicArm = !keepMusic || !Music.playing; musicT = -1;
 }
-function onStage(k) { const st = (stageMeta.stageNames || {})[k]; Sfx.checkpoint(); toast((st || 'Next stage') + '  ·  ' + tRun.toFixed(2) + 's'); } // imported maps: a teleport into the next stage
-function onGate(n, of) { Sfx.checkpoint(); toast('Gate ' + n + '/' + of + '  ·  ' + tRun.toFixed(2) + 's'); }
-function onCheckpoint() { gates[nextCp - 1].material.color.set(0xa8f0c8); gates[nextCp - 1].userData.sh.material.color.set(0xa8f0c8); Sfx.checkpoint(); Music.trigger('checkpoint', nextCp); toast('Checkpoint ' + nextCp + '/' + checkpoints.length + '  ·  ' + tRun.toFixed(2) + 's'); hud(); }
+function resetRun() { toStart(false); showMsg(START_MSG); hud(); }
+function onStage(k) { Sfx.checkpoint(); } // imported maps: a teleport into the next stage
 function fail() {
   if (loopFly && pos.y > loopFloor) return; // flying back from the cannon: only a drop well below the pad counts as a miss
-  falls++; flow.v = 0; flow.on = false; flow.pend = 0; flow.wasAir = false;
+  const pct = progressPct(), t = tRun, furthest = pct > reach; if (furthest) { reach = pct; store.set(RK, reach); }
   $('flash').style.opacity = .3; setTimeout(() => $('flash').style.opacity = 0, 120);
-  setLoop(false); if (nextCp === 0) { tRun = 0; ghostRec = []; ghostTick = 0; } // fell before the first checkpoint: same as pressing reset, so the clock starts again from 0
-  aheadCp = -1; aheadFin = false; spawnOn(cpRamp); prevPos.copy(pos); trail.length = 0; touchStrafe = cmd.touch = 0; cmd.pitch = 0; cmd.turn = 0; setTheme(themeFor(cpRamp), true);
-  Sfx.splat(); if (!Music.playing) Music.at(cpRamp, { quantize: 'beat', respawn: true }); // a splat never touches the song: it keeps playing from where it was
-  state = 'ready'; showMsg('<b>Splat</b><br>Back to ' + (nextCp ? 'checkpoint ' + nextCp : 'the start') + '<br>Touch to continue'); hud();
+  Sfx.splat(); toStart(true);
+  showMsg('<b>' + pct + '%</b><br>' + t.toFixed(1) + 's' + (best ? '' : furthest ? '  ·  furthest yet' : '  ·  furthest ' + reach + '%') + '<br>Touch to go again'); hud();
 }
 let loopFly = false, loopFloor = -1e9, cannonT = null; const G0 = P.g, MAXV0 = P.maxvel; let loopG = 0.4; // after a cannon shot the clock waits until you touch a ramp, and gravity is lighter on the way back (the flight is free: you steer it yourself)
 function setLoop(b) { loopFly = b; P.g = b ? G0 * loopG : G0; P.maxvel = b ? 30000 : MAXV0; } // the per-axis speed cap would stop a long shot short, so it is lifted for the flight
@@ -2441,18 +2407,17 @@ function fireCannon() { // aim from the pad at the start along a ballistic arc, 
   loopG = 0.4; { const sp0 = Math.hypot(1, tan) * D / Math.sqrt(2 * (D * tan - dy) / (G0 * loopG)); if (sp0 > 7000) loopG = Math.max(0.2, 0.4 * (7000 / sp0) ** 2); } // very long courses: lighter still, so the shot stays under about 7000 u/s
   const g = G0 * loopG, tf = Math.sqrt(2 * (D * tan - dy) / g), vh = D / tf; // flight time and horizontal speed that land on the start; the angle is 42 degrees or steeper when the start is high
   pos.set(P0.x, P0.y + 30, P0.z); vel.set(hx / D * vh, tan * vh, hz / D * vh); yaw = Math.atan2(-hx, -hz); contactN = null; contactTicks = 0; lastTouched = 0; stuckTicks = 0; setLoop(true); loopFloor = P0.y - 4000; cannonT = { x: tx, y: ty, z: tz, left: tf + 3 };
-  flowReset(); ghostRec = []; ghostTick = 0; nextCp = 0; cpRamp = 0; falls = 0; tRun = 0; trail.length = 0; aheadCp = -1; aheadFin = false; touchStrafe = cmd.touch = 0; cmd.pitch = 0; cmd.turn = 0;
-  gates.forEach(g => { g.material.color.set(0xffe2a0); g.userData.sh.material.color.set(0xffe2a0); });
+  flowReset(); ghostRec = []; ghostTick = 0; tRun = 0; trail.length = 0; aheadFin = false; touchStrafe = cmd.touch = 0; cmd.pitch = 0; cmd.turn = 0; flyStart = true; // a flying start is faster than the real start, so this run never sets a best
   setTheme(0, true); Music.at(0); Sfx.portal(); fovKick += 20; showMsg(''); prevPos.copy(pos); hud();
 }
 function finish() {
   if (fin.cannon !== false && !stageMeta.park) { const dx = pos.x - fin.x, dz = pos.z - fin.z, v = dx * fin.right[0] + dz * fin.right[2]; if (v > fin.half * 0.3) { fireCannon(); return; } } // landed on the cannon side
   state = 'done'; Sfx.finish(); if (!aheadFin) Music.trigger('finish'); Music.end();
   if (flow.score > flow.best) { flow.best = flow.score; flow.newBest = true; store.set('surf_style_L' + LKEY, String(Math.round(flow.score))); }
-  const pb = !best || tRun < best;
-  if (pb) { best = tRun; bestFalls = falls; store.set(BK, best); store.set(BFK, falls); store.set('surf_ghost_L' + LKEY, JSON.stringify(ghostRec)); }
+  const prev = best, pb = !flyStart && (!best || tRun < best), diff = prev ? (tRun - prev >= 0 ? '+' : '') + (tRun - prev).toFixed(2) : '';
+  if (pb) { best = tRun; store.set(BK, best); store.set(GK, JSON.stringify(ghostRec)); }
   hud();
-  showMsg('<b>' + tRun.toFixed(2) + 's</b><br>' + (falls ? falls + ' falls' : 'Clean run!') + '<br>Style ' + Math.round(flow.score).toLocaleString() + (flow.newBest ? ' (best!)' : '') + (pb ? '<br>New best!' : '<br>Best ' + best.toFixed(2) + 's') + '<br><br>Touch to go again');
+  showMsg('<b>' + tRun.toFixed(2) + 's</b><br>' + (flyStart ? 'Flying start (not counted)' : pb ? 'New best!' + (diff ? '  ' + diff : '') : 'Best ' + best.toFixed(2) + 's  ' + diff) + '<br><br>Touch to go again');
 }
 
 // ---------- Input ----------
@@ -2718,7 +2683,7 @@ function puffInit() {
     p.x = rp.x + p.o[0] * 2.6; p.y = rp.y + p.o[1] * 2.6; p.z = rp.z + p.o[2] * 2.6;
   }
 }
-let hudT = 0; const CAMQ = Q.get('cam') ? Q.get('cam').split(',').map(Number) : null;
+let hudT = 0, progT = 0; const CAMQ = Q.get('cam') ? Q.get('cam').split(',').map(Number) : null;
 const SLOWMO = Math.max(0.02, Math.min(1, parseFloat(Q.get('slow')) || 1)); // ?slow=0.15 plays everything at 15 percent speed (to inspect animations)
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000) * SLOWMO; { const raw = now - last; if (ADAPT && raw < 100 && !document.hidden) adaptMs += (raw - adaptMs) * 0.06; if (ADAPT && now - adaptT > 400) { adaptT = now; /* adaptive resolution: if frames stay slow, draw fewer pixels (a visible stutter fix on weak GPUs); creep back up when there is headroom */ if (adaptMs > 22) { adaptN++; adaptOK = 0; } else if (adaptMs < 13) { adaptOK++; adaptN = 0; } else { adaptN = 0; adaptOK = 0; } if (adaptN >= 4 && PR_SCALE > 0.6) { PR_SCALE = Math.max(0.6, PR_SCALE * 0.85); adaptN = 0; resize(); } else if (adaptOK >= 25 && PR_SCALE < 1) { PR_SCALE = Math.min(1, PR_SCALE * 1.1); adaptOK = 0; resize(); } } } last = now;
@@ -2795,28 +2760,28 @@ function frame(now) {
   }
   fovKick += (Math.max(0, Math.min(1, (speed - 500) / 2500)) * 24 - fovKick) * (1 - Math.exp(-dt * 3)); // FOV widens with speed
   { gS += (gOf(speed) * fxAmt - gS) * (1 - Math.exp(-dt * 1.2)); camera.fov = baseFov + fovOff + (intro.on ? intro.fov * intro.k : 0) + fovKick + warpK * 13 + gS * 9; } camera.updateProjectionMatrix(); // warpK: the extra zoom-out at top speed. No roll, shake or wobble from the g-force look: the view stays steady
-  try { updateMains(dt); updateInk(); } catch (e) { mains = null; console.error('updateMains', e); } updateFlow(dt); drawFlow(); updateNpcs(now); updateBeams(dt); if (FXPART) { updateBirds(now, speed, dt); updateDrops(speed); updateSpecks(speed, dt); updateStreaks(speed); updateContrails(speed, dt); updateFire(dt); updateSkid(dt); } updateWarp(speed, now); musicAhead(speed); tickTheme(dt); updateSky(dt, now); updateRings(dt, now); Music.setSpeed(speed + (flow.on ? 700 : 0));
+  try { updateMains(dt); updateInk(); } catch (e) { mains = null; console.error('updateMains', e); } updateFlow(dt); drawFlow(); updateNpcs(now); updateBeams(dt); if (FXPART) { updateBirds(now, speed, dt); updateDrops(speed); updateSpecks(speed, dt); updateStreaks(speed); updateContrails(speed, dt); updateFire(dt); updateSkid(dt); } updateWarp(speed, now); musicAhead(); tickTheme(dt); updateSky(dt, now); updateRings(dt, now); Music.setSpeed(speed + (flow.on ? 700 : 0));
   const hue = Math.max(0, Math.min(1, (speed - 500) / 2500));
   if (now - hudT > 90) { hudT = now; { const cl = (x) => Math.max(0, Math.min(1, x)), u1 = cl((speed - 500) / 3500), u2 = cl((speed - 4000) / 2000), u3 = cl((speed - 6000) / 2500), deg = (((180 + 110 * u1 + 100 * u2 - 32 * u3) % 360) + 360) % 360, gl = cl((speed - 3800) / 2200 + 0.4 * u3); // cyan -> violet by 4k, then pink -> hot orange by 6k, glowing
     speedEl.style.color = `hsl(${deg.toFixed(0)},${(90 * cl((speed - 500) / 1500)).toFixed(0)}%,${(100 - 30 * cl((speed - 500) / 3000) + 10 * u2).toFixed(0)}%)`; speedEl.style.textShadow = gl > 0.02 ? `0 2px 6px #000a, 0 0 ${(6 + 14 * gl).toFixed(0)}px hsl(${deg.toFixed(0)},100%,60%)` : ''; } speedEl.innerHTML = Math.round(speed) + ' <small>u/s</small>'; } // the speed readout updates about 11 times a second, not every frame (each DOM write costs a style pass on iOS)
   timerEl.textContent = tRun.toFixed(2);
+  if (state === 'run' && now - progT > 200) { progT = now; hud(); }
   renderFrame(speed);
   requestAnimationFrame(frame);
 }
 applyScenery(themesOn);
 Music.setVolume(musicVol); Music.setSfxVolume(sfxVol);
 if (/audiodebug/.test(location.search)) { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:50;font:12px monospace;color:#fff;background:#000a;padding:3px 6px;border-radius:4px;pointer-events:none'; document.body.appendChild(d); setInterval(() => { d.textContent = Music.status; }, 400); } // add ?audiodebug to the URL to see why music is silent
-if (stageMeta.music && !/^#edit/.test(location.hash)) { // one trigger event per checkpoint / portal, ordered by piece, so a respawn can find the section in force
-  Music.setEvents([...checkpoints.map((ri, n) => ({ at: ri, ev: 'checkpoint', n: n + 1 })), ...rings.filter(g => g.kind === 'portal').map(g => ({ at: g.ramp, ev: 'portal', theme: g.theme }))].sort((a, b) => a.at - b.at));
+if (stageMeta.music && !/^#edit/.test(location.hash)) { // one trigger event per portal, ordered by piece
+  Music.setLong(!!stageMeta.longSong); Music.setEvents(rings.filter(g => g.kind === 'portal').map(g => ({ at: g.ramp, ev: 'portal', theme: g.theme })).sort((a, b) => a.at - b.at));
   Music.load(stageMeta.music);
 }
 resetRun();
 startIntro();
 // Start from a recorded mid-stage state (editor "Play from here"): position, velocity and heading come from a bot run
 function startFrom(f) {
-  intro.on = false; spawnOn(0); setTheme(themeFor(f.i), true); Music.at(f.i);
-  pos.set(f.x, f.y, f.z); vel.set(f.vx, f.vy, f.vz); yaw = f.yaw; lastTouched = f.i; nextCp = f.nextCp; cpRamp = f.cpRamp; prevPos.copy(pos);
-  gates.forEach((g, i) => g.material.color.set(i < nextCp ? 0x7be495 : 0xffe066));
+  intro.on = false; spawnOn(0); setTheme(themeFor(f.i), true); Music.at(f.i); flyStart = true; // practice from the middle of the course never sets a best
+  pos.set(f.x, f.y, f.z); vel.set(f.vx, f.vy, f.vz); yaw = f.yaw; lastTouched = f.i; prevPos.copy(pos);
   showMsg(START_MSG); hud();
 }
 if (LEVEL === 'custom') { try { const f = JSON.parse(store.get('surf_custom_from') || 'null'); if (f) { store.set('surf_custom_from', ''); startFrom(f); } } catch (e) {} }
