@@ -3,12 +3,12 @@
 Last updated 2026-12-01. Read this first when picking the project up; decisions.md has the long-term design record, music-notes.md and performance-notes.md the system details, stage-transit.md and stage-ink.md the two new stages.
 
 ## Where we are (2026-12-01)
-Menu: Intro (the Transit), Undertow, Lantern Rise, Ink, Level 5. No checkpoints: every run is start to finish. Two new courses of about 2:04 (steady bot) with transforming scenery (docs/stage-long-courses.md). The three surf map ports were dropped. Editor can build the set pieces from the map study. Not yet played on a phone.
+Menu: Intro (the Transit), Undertow, Lantern Rise, Ink, Level 5. No checkpoints: every run is start to finish. Two new courses of about 2:04 (steady bot) with transforming scenery (docs/stage-long-courses.md). The three surf map ports were dropped. Editor can build the set pieces from the map study. Three-sector times (purple / green / yellow, toggle in settings). Not yet played on a phone.
 
 ## Next, by priority
 1. Ride Undertow and Lantern Rise on the phone. For each: where do you die, is any death unreadable or unfair, how long is a clean run, does `?perf=1` hold 60 fps in the kelp and the lanterns, any speckle. Difficulty dial: HARD='width,air,window' node tools/gen-undertow.js.
 2. Decide the restart feel: today a fall needs one touch and replays the 2 s drop-in. Trackmania-style instant restart would be faster to retry. Also whether the song should restart with the run.
-3. Medals (author / gold / silver / bronze per course) and the PB ghost shown with a live gap. With no checkpoints these are the main reason to run again.
+3. Medals (author / gold / silver / bronze per course) and a live gap to the PB ghost (sector times give a gap only at two lines and the finish). With no checkpoints these are the main reason to run again.
 4. Friends: share a time and ghost by link (no backend), then leaderboards.
 5. Music rights: music/ holds full tracks and cuts, some from recognisable commercial songs, in a public repo and on the public page. Settle before showing it widely or charging.
 6. Level order and difficulty curve as a campaign; unfinished: Ink polish, exposition scene, stage art direction (apartment).
