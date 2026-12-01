@@ -104,7 +104,7 @@ WORLDS.undertow = function () {
   const abyss = new THREE.Mesh(new THREE.SphereGeometry(80000, 32, 12, 0, 6.2832, Math.PI / 2, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0a3450, side: THREE.BackSide, fog: false })); abyss.frustumCulled = false; addObj(abyss);
   const sun = discSprite(0xfff0c8, 7000), sunDir = new THREE.Vector3(-Math.sin(ramps[0].h0 + 0.7), 0.16, -Math.cos(ramps[0].h0 + 0.7)).normalize();
   { // clouds: lumpy opaque puffs, heaped beside and under the first third
-    const geo = shaded(new THREE.IcosahedronGeometry(1, 2), (x, y) => 0.8 + 0.2 * Math.max(0, y + 0.35)), items = [];
+    const geo = shaded(new THREE.IcosahedronGeometry(1, LITE ? 1 : 2), (x, y) => 0.8 + 0.2 * Math.max(0, y + 0.35)), items = [];
     for (let k = 0; k < 130 * thin && above.length; k++) { const q = rn.pick(above), s = (rn() < 0.5 ? -1 : 1) * rn.in(3600, 30000), c = L.beside(q, s), big = rn.in(700, 2600) * (rn() < 0.12 ? 2.2 : 1), cy = Math.max(seaY + big, q.y + rn.in(-5200, 2600));
       if (!L.clear(c[0], cy, c[1], big * 2.6 + 1400, big + 1600, big + 1800)) continue; const col = rn.pick([0xfff3e4, 0xffe2d0, 0xf3ecff]);
       for (let j = 0, n = 3 + (rn() * 6 | 0); j < n; j++) items.push({ p: [c[0] + rn.in(-1.4, 1.4) * big, cy + rn.in(-0.15, 0.35) * big, c[1] + rn.in(-1.4, 1.4) * big], a: [big * rn.in(0.45, 1), rn.in(0.45, 0.72), rn.in(0, 6.28), rn.in(20, 90)], c: col }); }
@@ -117,7 +117,7 @@ WORLDS.undertow = function () {
     uni.push(swarm(geo, items, 'v *= vec3(aArg.x, aArg.y, aArg.x);'));
   }
   { // kelp forest: long ribbons rooted far below, swaying, in thickets
-    const seg = 18, pg = new THREE.PlaneGeometry(1, 1, 1, seg), p = pg.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 0.5; p.setXYZ(i, p.getX(i) * (1 - y * 0.82) * (1 + 0.35 * Math.sin(y * 23)), y, 0); }
+    const seg = 10, pg = new THREE.PlaneGeometry(1, 1, 1, seg), p = pg.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 0.5; p.setXYZ(i, p.getX(i) * (1 - y * 0.82) * (1 + 0.35 * Math.sin(y * 23)), y, 0); }
     const geo = shaded(pg, (x, y) => 0.35 + 0.75 * y), items = [];
     let q = null, side = 1, left = 0;
     for (let k = 0; k < 1700 * thin; k++) { if (left <= 0) { q = rn.pick(below); side = rn() < 0.5 ? -1 : 1; left = 2 + (rn() * rn() * 26 | 0); } left--; const c = L.beside(q, side * rn.in(1500, 9000)), x = c[0] + rn.in(-1200, 1200), z = c[1] + rn.in(-1200, 1200), top = Math.min(seaY - rn.in(500, 2400), q.y + rn.in(-2600, 5200)); /* kelp never breaks the surface */
@@ -130,7 +130,7 @@ WORLDS.undertow = function () {
     uni.push(swarm(geo, items, 'v *= vec3(aArg.x, aArg.x, aArg.x * aArg.w); float cr = cos(aArg.z), sr = sin(aArg.z); v.xy = vec2(v.x * cr - v.y * sr, v.x * sr + v.y * cr); float ch = cos(aArg.y), sh = sin(aArg.y); v = vec3(v.x * ch + v.z * sh, v.y, -v.x * sh + v.z * ch);'));
   }
   { // jellyfish: pulsing bells that rise out of the dark as you go deeper
-    const bg = shaded(new THREE.SphereGeometry(1, 14, 7, 0, 6.2832, 0, Math.PI * 0.56), (x, y) => 0.62 + 0.55 * Math.max(0, y)), tp = [];
+    const bg = shaded(new THREE.SphereGeometry(1, 11, 5, 0, 6.2832, 0, Math.PI * 0.56), (x, y) => 0.62 + 0.55 * Math.max(0, y)), tp = [];
     for (let k = 0; k < 11; k++) { const an = k * 0.571 + 0.3 * Math.sin(k * 4.1), rr = 0.35 + 0.55 * ((k * 0.37) % 1), x = Math.cos(an) * rr, z = Math.sin(an) * rr, len = 1.5 + 2.4 * ((k * 0.73) % 1), wd = 0.045; for (let j = 0; j < 8; j++) { const y0 = -j / 8 * len, y1 = -(j + 1) / 8 * len; tp.push(x - wd, y0, z, x + wd, y0, z, x + wd, y1, z, x - wd, y0, z, x + wd, y1, z, x - wd, y1, z); } }
     const tg = shaded(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)), (x, y) => 1.1 + y * 0.12), items = [], deep = below.slice((below.length * 0.16) | 0);
     for (let k = 0; k < 190 * thin; k++) { const q = rn.pick(deep), s = (rn() < 0.55 ? 1 : -1) * rn.in(1900, 14000), c = L.beside(q, s), y = q.y + rn.in(-3500, 4200), size = rn.in(130, 520) * (rn() < 0.07 ? 3.4 : 1);
@@ -178,8 +178,8 @@ WORLDS.lanterns = function () {
   const rn = seeded(20261), L = courseLine(), thin = LITE ? 0.5 : 1, uni = [];
   const floorAt = q => q.y - 7200;
   { // the lanterns: released in uneven waves tied to how far you are; each rises from far below to its own height around the route and keeps drifting
-    const prof = [[0.01, -1], [0.55, -0.92], [0.95, -0.45], [1, 0.15], [0.82, 0.72], [0.5, 1]], lg = shaded(new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(p[0], p[1] * 1.25)), 8), (x, y) => 1.12 - 0.34 * (y + 1.25) / 2.5);
-    const cap = shaded(new THREE.CylinderGeometry(0.56, 0.56, 0.2, 8, 1).translate(0, 1.3, 0), () => 1), items = [], caps = [];
+    const prof = [[0.01, -1], [0.66, -0.86], [1, -0.12], [0.86, 0.66], [0.5, 1]], lg = shaded(new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(p[0], p[1] * 1.25)), 6), (x, y) => 1.12 - 0.34 * (y + 1.25) / 2.5);
+    const cap = shaded(new THREE.CylinderGeometry(0.56, 0.56, 0.2, 6, 1).translate(0, 1.3, 0), () => 1), items = [], caps = [];
     const COL = [0xffb35c, 0xff8a52, 0xffd27a, 0xff6a5a, 0xffc890, 0xff9ac0];
     let q = null, side = 1, left = 0, wave = 0;
     for (let k = 0; k < 3800 * thin; k++) {

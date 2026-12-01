@@ -1,28 +1,19 @@
 # Roadmap, progress log and open questions
 
-Last updated 2026-11-24 (build #182). Read this first when picking the project up; decisions.md has the long-term design record, music-notes.md and performance-notes.md the system details, stage-transit.md and stage-ink.md the two new stages.
+Last updated 2026-12-01. Read this first when picking the project up; decisions.md has the long-term design record, music-notes.md and performance-notes.md the system details, stage-transit.md and stage-ink.md the two new stages.
 
-## Where we are
-Playable on iPhone Safari via GitHub Pages (https://panvertigo.github.io/paper-snail-surf/). The menu offers three levels: Intro (the Transit), Ink (stage 3 prototype) and Level 5 (Grand descent). Physics untouched. The Transit is in good shape visually and Jeffry likes it ("the vibes are almost there"): pink dusk megastructure space, giant arches, aurora curtains, skeletal leylines, two counter-turning backdrop machines (commissioned images), light fog, wind streaks. Ink has the pearl ramp, one water mirror, fog and a half-sunk orrery. Visual work is now verified by real renders (tools/shots/); phone-only artefacts (colour speckle) still need Jeffry's phone.
+## Where we are (2026-12-01)
+Menu: Intro (the Transit), Undertow, Lantern Rise, Ink, Level 5. No checkpoints: every run is start to finish. Two new courses of about 2:04 (steady bot) with transforming scenery (docs/stage-long-courses.md). The three surf map ports were dropped. Editor can build the set pieces from the map study. Not yet played on a phone.
 
-## Plan (recommended 2026-11-24)
-### Tomorrow
-1. Phone pass on build #182 (10 min, Jeffry): is the coloured speckle gone (if not, `?hide=clouds`, then `mist`, `stars`, `aurora`, `backdrop` to bisect)? `?perf=1` on Transit and Ink (one Reflector now). Do the two backdrop wheels read as turning against each other (math says yes; what did he mean by "outside ring"?).
-2. Decide the Transit source of truth BEFORE editing: the editor overwrites nothing, but tools/gen-intro.js overwrites the editor's edits. Recommended: after the first editor save, retire the generator for the course (keep it for the palette notes).
-3. Editor session on the Transit (Jeffry): tweak pieces, labels, hoops. Watch the editor wishlist below (risk hoops break on reorder; labels).
-4. Retime the Transit to the song: the track is 4:59 (windmill cut 2:35.0 to 4:59.0) but the bot is 74 s. Either slow/lengthen the course or cut the song to the course (103 s timeline planned, dive at t=51). One decision, then check with tools/music-sim.py.
-5. Re-record goldens if physics or pieces changed; run determinism.html on the iPhone (still never run).
-### Short term (this week)
-- Design the next level from scratch (stage 2). Process that worked on the Transit: (1) pick the song and listen, (2) one-sentence mood and a palette of one dominant plus one or two complements, cel shaded, (3) course in the editor first (long ramps, big sweeps, one landmark moment like the dive), (4) scenery as a scripted builder like buildMains with a ?hide= tag per layer, (5) render-check each layer (tools/shots) and phone-check speckle, (6) commit per step. Candidate to pick (ask Jeffry): a warm interior stage (lamplight, the apartment/Armature Works from story-and-world.md) to contrast two big open levels; it also unlocks the landing-pad ideas below.
-- Ink polish: iridescence, speed sensation, orrery on the phone.
-- Medals: calibrate on real players (needs friends with `?perf=1`); anonymous checkpoint-split log for music-sim.py.
-- Menu: order the levels as a campaign (Transit, stage 2, Ink) and show best times.
-### Long term
-- Ghosts and Game Center leaderboards (v1 scope), Capacitor wrap or a cloud Mac build for iOS.
-- Exposition scene and campaign menu; Mender/Echoes only if the story direction is chosen (open decisions in story-and-world.md).
-- Remaining stages per the story table (Cellar, Keepsake chamber, Plunge, Garden finale); reuse Level 5 as the late "Long Night".
-- Backdrop-image pipeline as a house style: commission one hero image per stage (prompt template in docs/transit-backdrop-prompt.md), blended behind the scenery.
-- User-made maps (v2), seasons, cosmetics.
+## Next, by priority
+1. Ride Undertow and Lantern Rise on the phone. For each: where do you die, is any death unreadable or unfair, how long is a clean run, does `?perf=1` hold 60 fps in the kelp and the lanterns, any speckle. Difficulty dial: HARD='width,air,window' node tools/gen-undertow.js.
+2. Decide the restart feel: today a fall needs one touch and replays the 2 s drop-in. Trackmania-style instant restart would be faster to retry. Also whether the song should restart with the run.
+3. Medals (author / gold / silver / bronze per course) and the PB ghost shown with a live gap. With no checkpoints these are the main reason to run again.
+4. Friends: share a time and ghost by link (no backend), then leaderboards.
+5. Music rights: music/ holds full tracks and cuts, some from recognisable commercial songs, in a public repo and on the public page. Settle before showing it widely or charging.
+6. Level order and difficulty curve as a campaign; unfinished: Ink polish, exposition scene, stage art direction (apartment).
+7. Run determinism.html on the iPhone (still never run); required before shared ghosts or leaderboards.
+8. Capacitor wrap / cloud Mac build for iOS.
 
 ## Older log and backlog (kept for history; items above supersede the "Next, in order" list below)
 ## Done 2026-11-17

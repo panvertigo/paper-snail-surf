@@ -9,21 +9,18 @@
     ramp:    { label: 'Ramp',        piece: () => ({ L: 3500 }), tip: 'Straight ramp.' },
     turn:    { label: 'Turn',        piece: () => ({ turn: 60, R: 6500 }), tip: 'Banked arc. Holds speed below about sqrt(1000 R).' },
     zig:     { label: 'Zigzag',      piece: () => ({ L: 3000, zig: true }), tip: 'Transfer to the other face.' },
-    climb:   { label: 'Climb',       piece: () => ({ L: 4200, C: 900 }), tip: 'Uphill ramp: pays speed back. Put one just before a checkpoint.' },
-    cp:      { label: 'Checkpoint',  piece: () => ({ L: 3500, cp: true }), tip: 'Checkpoint ramp. Do not put an uphill within 3 ramps after it.' },
-    drop:    { label: 'Big drop',    piece: () => ({ L: 6500, W: 900, gap: 1000, drop: 3000 }), tip: 'Huge drop onto a long wide landing ramp (flight is about v*sqrt(2h/g)).' },
-    loop:    { label: 'Loop',        piece: () => [{ loop: { R: 1000, phi: 0.45 }, gap: 600 }, { L: 6000, W: 900, gap: 800 }], tip: 'Loop-the-loop + landing ramp. Needs about 2050 u/s entering. Put a long run or a big drop before it.' },
-    swirl:   { label: 'Swirl',       piece: () => [{ loop: { R: 1200, phi: 0.45, bank: 65, turns: 2 }, gap: 600 }, { L: 6000, W: 900, gap: 800 }], tip: 'Banked two-turn swirl + landing ramp. About 1500 u/s entering.' },
   };
-  const RING_PRESETS = { hoop: { kind: 'hoop', d: 400, y: 380 }, portal: { kind: 'portal', d: 500, y: 380, R: 280, theme: 1 } };
+  const SETS = Solver.SETS; // the set pieces from the CS surf map study (solver.js)
   // field specs: [key, label, min, max, step, tip]
-  const F_COMMON = [['gap', 'Gap before', -30000, 40000, 1, 'Distance from the previous piece\'s end'], ['drop', 'Drop', -2000, 9000, 50, 'Height below the previous piece (blank = automatic)'], ['lat', 'Sideways', -3000, 3000, 50, 'Shift left / right (negative = left)'], ['hue', 'Colour (0-1)', 0, 1, 0.01, 'Blank = follows previous']];
-  const F_RAMP = [['L', 'Length', 500, 40000, 100], ['W', 'Half-width', 250, 1300, 10, 'Carries on to later ramps'], ['C', 'Climb', -12000, 4000, 50, 'Net climb: positive = uphill, negative = a steeper down ramp'], ['s0', 'Start grade', 0, 2.5, 0.02, 'Downhill grade at the start (tan of the angle: 0.08 = 4.6 deg, 0.58 = 30, 0.7 = 35, 0.84 = 40, 1.73 = 60). Blank = normal. Set it with End grade for a ramp that steepens or flattens smoothly (chain pieces so each start equals the previous end).'], ['s1', 'End grade', 0, 2.5, 0.02, 'Downhill grade at the end. Blank = normal 0.08.']];
-  const F_TURN = [['turn', 'Turn (deg)', 10, 360, 5], ['R', 'Radius', 1500, 60000, 100, 'Bigger = a wider, faster sweep'], ['W', 'Half-width', 250, 1300, 10], ['s0', 'Start grade', 0, 2.5, 0.02, 'Downhill grade at the start (tan of the angle: 0.08 = 4.6 deg, 0.58 = 30, 0.7 = 35, 0.84 = 40, 1.73 = 60). Blank = normal. Set it with End grade for a ramp that steepens or flattens smoothly (chain pieces so each start equals the previous end).'], ['s1', 'End grade', 0, 2.5, 0.02, 'Downhill grade at the end. Blank = normal 0.08.']];
+  const F_COMMON = [['gap', 'Gap before', -30000, 40000, 1, 'Distance from the previous piece\'s end'], ['drop', 'Drop', -2000, 9000, 50, 'Height below the previous piece (blank = automatic)'], ['lat', 'Sideways', -3000, 3000, 50, 'Shift left / right (negative = left)'], ['hue', 'Colour (0-1)', 0, 1, 0.01, 'Blank = follows previous'], ['rot', 'Skew (deg)', -45, 45, 1, 'Turns this block against where the one before points']];
+  const F_RAMP = [['L', 'Length', 500, 40000, 100], ['W', 'Half-width', 240, 1300, 10, 'Carries on to later ramps'], ['C', 'Climb', -12000, 4000, 50, 'Net climb: positive = uphill, negative = a steeper down ramp'], ['s0', 'Start grade', 0, 2.5, 0.02, 'Downhill grade at the start (tan of the angle: 0.08 = 4.6 deg, 0.58 = 30, 0.7 = 35, 0.84 = 40, 1.73 = 60). Blank = normal. Set it with End grade for a ramp that steepens or flattens smoothly (chain pieces so each start equals the previous end).'], ['s1', 'End grade', 0, 2.5, 0.02, 'Downhill grade at the end. Blank = normal 0.08.']];
+  const F_TURN = [['turn', 'Turn (deg)', 10, 360, 5], ['R', 'Radius', 1500, 60000, 100, 'Bigger = a wider, faster sweep'], ['W', 'Half-width', 240, 1300, 10], ['s0', 'Start grade', 0, 2.5, 0.02, 'Downhill grade at the start (tan of the angle: 0.08 = 4.6 deg, 0.58 = 30, 0.7 = 35, 0.84 = 40, 1.73 = 60). Blank = normal. Set it with End grade for a ramp that steepens or flattens smoothly (chain pieces so each start equals the previous end).'], ['s1', 'End grade', 0, 2.5, 0.02, 'Downhill grade at the end. Blank = normal 0.08.']];
   const F_LOOP = [['R', 'Radius', 500, 3000, 50, 'Bigger = needs more speed'], ['phi', 'Entry angle', 0, 1.2, 0.05, 'Quarter-pipe you drop onto (rad)'], ['phi2', 'Exit angle', 0, 1, 0.05, 'Launch angle (blank: 0.3, banked: 0)'],
     ['turns', 'Turns', 1, 4, 1, '1 = loop, 2+ = corkscrew / swirl'], ['bank', 'Bank (deg)', 0, 80, 5, '0 = vertical loop, high = flat swirl'], ['W', 'Half-width', 300, 900, 10], ['dir', 'Side (1 / -1)', -1, 1, 2, 'Which way the turns drift'], ['off', 'Lane offset', -600, 600, 10]];
-  const F_RING = [['d', 'Ahead', -500, 3000, 50, 'Distance past the previous piece\'s end'], ['y', 'Height', -1500, 3000, 50], ['s', 'Lane', -1500, 1500, 50, 'Blank = where the rider flies'], ['R', 'Radius', 100, 800, 10],
-    ['boost', 'Boost (hoop)', 0, 400, 10], ['theme', 'Scene (portal)', 0, 3, 1, '0 moon, 1 atmosphere, 2 sky, 3 Earth'], ['dip', 'Dip (deg)', -30, 60, 5]];
+  // things you fly through, placed from the end of the block before: d ahead, s to the right, y above
+  const F_AT = [['d', 'Ahead', -500, 40000, 50], ['s', 'Right', -4000, 4000, 20], ['y', 'Height', -20000, 4000, 20]];
+  const F_WIN = [...F_AT, ['w', 'Hole width', 300, 2000, 20], ['h', 'Hole height', 300, 2000, 20]];
+  const F_HOOP = [...F_AT, ['R', 'Radius', 100, 900, 10], ['boost', 'Boost', 0, 500, 10]], F_BOOST = [...F_AT, ['R', 'Radius', 100, 900, 10], ['min', 'Raise speed to', 0, 9000, 100]];
 
   let stage, sel = 0, multi = new Set([0]), clip = null, hist = [], histI = -1, version = 0, savedJ = null, fresh = false;
   const LEVEL_NAMES = { 1: 'cruise', 2: 'gauntlet', 3: 'descent', 5: 'grand descent' };
@@ -43,9 +40,10 @@
   }
   function load() {
     try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.pieces && s.pieces.length) return sane(s); } catch (e) {}
-    fresh = true; return { name: 'My first course', scenery: 'plain', theme0: 0, pieces: [{ L: 3000 }, { L: 3500, gap: 700, drop: 1200 }, { turn: 60, R: 6500 }, { L: 3500, cp: true }] };
+    fresh = true; return Object.assign(starter(), { name: 'My first course' });
   }
-  function fromLevel(n) { const m = STAGE_META[n] || {}; const o = { name: 'Level ' + n + ' copy', scenery: m.scenery || 'plain', theme0: 0, pieces: clone(STAGES[n]) }; for (const k of ['music', 'pull', 'fall']) if (m[k] !== undefined) o[k] = m[k]; if (m.riskRings) o.riskRings = clone(m.riskRings); return o; /* feel settings come along too */ }
+  function starter() { return { name: 'New course', scenery: 'plain', theme0: 0, pull: 0.3, guide: 0xfff2c4, pieces: [{ L: 4000, W: 800 }, { L: 5000, zig: true, gap: 400, drop: 500 }, { turn: 45, R: 9000, gap: 400, drop: 400 }, { L: 6000, gap: 400, drop: 400 }] }; }
+  function fromLevel(n) { const m = STAGE_META[n] || {}; const o = { name: 'Level ' + n + ' copy', scenery: m.scenery || 'plain', theme0: 0, pieces: clone(STAGES[n]).map(p => (delete p.cp, p)) }; for (const k of ['music', 'pull', 'fall', 'longSong']) if (m[k] !== undefined) o[k] = m[k]; if (m.riskRings) o.riskRings = clone(m.riskRings); return o; /* feel settings come along too */ }
   function snapshot() { const j = JSON.stringify(stage); if (hist[histI] === j) return; hist = hist.slice(0, histI + 1); hist.push(j); histI = hist.length - 1; if (hist.length > 200) { hist.shift(); histI--; } try { localStorage.setItem(KEY, j); } catch (e) {} updateBar(); }
   function undo(d) { const i = histI + d; if (i < 0 || i >= hist.length) return; histI = i; stage = JSON.parse(hist[i]); sel = Math.min(sel, stage.pieces.length - 1); try { localStorage.setItem(KEY, hist[i]); } catch (e) {} refresh(true); }
 
@@ -57,7 +55,7 @@
     catch (e) { setStatus('invalid stage: ' + e.message); console.error(e); return; }
     setTheme(stage.scenery === 'descent' ? (stage.theme0 || 0) : 0, true);
     drawSelection(); drawStart(); clearPath(); botRes = null; entries = {};
-    if (pendingRun) clearTimeout(pendingRun); pendingRun = setTimeout(() => { pendingRun = null; runBots(false); }, 450);
+    if (pendingRun) clearTimeout(pendingRun); pendingRun = setTimeout(() => { pendingRun = null; runBots(); }, 450);
   }
   function refresh(full) { rebuild(); renderPanel(); if (full) fit(); }
   function change(noSnap) { if (!noSnap) snapshot(); rebuild(); renderList(); renderStatus(); if (testRes && !testRes.stale) { testRes.stale = true; renderTests(); } }
@@ -226,7 +224,7 @@
       const t = [D.acc[0] + D.cur[0], D.acc[1] + D.cur[1], D.acc[2] + D.cur[2]], sn = snapDelta(D.runs, t); applyRuns(D.runs, sn.d); D.moved = true; dirty = true;
       setStatus(sn.joined ? 'Joined to ' + sn.joined + ': it rides as one continuous ramp. Drag further to pull it apart.' : 'Moving: ' + (mode === 'v' ? 'up / down' : 'along the ground') + ' (hold Alt to lift or lower)'); return;
     }
-    if (D.k === 'wid') { const P = atY(D.hp[1]); if (!P) return; D.p.W = clampv(snap(Math.abs((P[0] - D.c[0]) * D.rt[0] + (P[2] - D.c[1]) * D.rt[2]), 10), 250, 1300); setStatus('Half-width ' + D.p.W + ' (the whole block widens evenly)'); D.moved = true; dirty = true; return; }
+    if (D.k === 'wid') { const P = atY(D.hp[1]); if (!P) return; D.p.W = clampv(snap(Math.abs((P[0] - D.c[0]) * D.rt[0] + (P[2] - D.c[1]) * D.rt[2]), 10), 240, 1300); setStatus('Half-width ' + D.p.W + ' (the whole block widens evenly)'); D.moved = true; dirty = true; return; }
     const mode = e.altKey ? 'v' : 'h', P = mode === 'v' ? atVert(D.hp, D.nx, D.nz) : atY(D.hp[1]); if (!P) return;
     if (mode !== D.mode) { D.acc = [D.acc[0] + D.cur[0], D.acc[1] + D.cur[1], D.acc[2] + D.cur[2]]; D.cur = [0, 0, 0]; D.P0 = P; D.mode = mode; return; }
     D.cur = mode === 'v' ? [0, P[1] - D.P0[1], 0] : [P[0] - D.P0[0], 0, P[2] - D.P0[2]];
@@ -306,45 +304,73 @@
   function focusSel() { if (!E.focusPoint) return; [cam.tx, cam.ty, cam.tz] = E.focusPoint; cam.dist = Math.min(cam.dist, 12000); }
 
   // ---------- bots ----------
-  let phys = null, botSrc = null;
+  let phys = null, botSrc = null, riderSrc = null, flown = null;
   async function ensureSources() {
     if (phys) return;
     const src = await (await fetch(location.pathname + '?src=' + Date.now())).text();
     phys = src.slice(src.indexOf('// ==PHYSICS START=='), src.indexOf('// ==PHYSICS END=='));
     botSrc = await (await fetch('verifier/bot.js?src=' + Date.now())).text();
+    riderSrc = await (await fetch('verifier/riders.js?src=' + Date.now())).text();
   }
   function makeSim() {
     class V3 { constructor() { this.x = this.y = this.z = 0; } set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; } }
     return new Function('V', `
 let state = 'run', falls = 0, failInfo = null; const ringHits = [];
-function onCheckpoint() {} function onRing(g, off) { ringHits.push([g.kind, off]); } function finish() { state = 'done'; } function fail() { falls++; state = 'fail'; }
+function onRing(g, off) { ringHits.push([g.kind, off]); } function finish() { state = 'done'; } function fail() { falls++; state = 'fail'; }
 ` + phys + `
-return { P, ramps, checkpoints, fin, pos, vel, cmd, step, spawnOn, local, ridgeAt, rightOf, rings, ringHits, inTube,
-  g: () => ({ yaw, touchStrafe, state, contactN, lastTouched, cpRamp, nextCp, falls }), setYaw: v => yaw = v, setStrafe: v => cmd.touch = v, setState: v => state = v };`)(V3);
+return { P, ramps, fin, pos, vel, cmd, step, spawnOn, local, ridgeAt, rightOf, rings, ringHits, inTube,
+  g: () => ({ yaw, touchStrafe, state, contactN, lastTouched, falls }), setYaw: v => yaw = v, setStrafe: v => cmd.touch = v, setState: v => state = v };`)(V3);
   }
   const tick = () => new Promise(r => setTimeout(r, 0));
-  async function runBots(full) {
-    const v = version; if (busy) { pendingRun = setTimeout(() => { pendingRun = null; runBots(full); }, 300); return; }
-    busy = true; setStatus('running bots...');
+  const module_ = src => { const mod = { exports: {} }; new Function('module', src)(mod); return mod.exports; };
+  // the steady rider's run of a course: where it enters and leaves every block, and its whole line (what transfers, windows and boosters are fitted to)
+  function fly(st) {
+    globalThis.SURF_STAGE = clone(st); let sim = null, n = 0; const trial = module_(botSrc)(() => (sim = makeSim())), entry = [], exit = [], trace = [];
+    const r = trial(400, { hold: 10, tmax: 400, onTick: (G, t) => { const s = G.g(), i = s.lastTouched, q = { t: +t.toFixed(2), i, x: G.pos.x, y: G.pos.y, z: G.pos.z, vx: G.vel.x, vy: G.vel.y, vz: G.vel.z, yaw: s.yaw };
+      if (!entry[i]) entry[i] = q; if (s.contactN) exit[i] = q; if (n++ % 2 === 0) trace.push(q); } });
+    return { r, entry, exit, trace, ramps: sim.ramps };
+  }
+  async function runBots() {
+    const v = version; if (busy) { pendingRun = setTimeout(() => { pendingRun = null; runBots(); }, 300); return; }
+    busy = true; setStatus('running the bot...');
     try {
-      await ensureSources(); globalThis.SURF_STAGE = clone(stage);
-      const mod = { exports: {} }; new Function('module', botSrc)(mod); const trial = mod.exports(makeSim);
-      const path = [], ent = {}; let n = 0;
-      const good = trial(400, { hold: 10, tmax: 400, onTick: (G, t) => {
-        const s = G.g(), lt = s.lastTouched;
-        if (!(lt in ent)) ent[lt] = { t: +t.toFixed(1), speed: Math.round(Math.hypot(G.vel.x, G.vel.y, G.vel.z)), x: G.pos.x, y: G.pos.y, z: G.pos.z, vx: G.vel.x, vy: G.vel.y, vz: G.vel.z, yaw: s.yaw, nextCp: s.nextCp, cpRamp: s.cpRamp, i: lt };
-        if (n++ % 4 === 0) path.push({ x: G.pos.x, y: G.pos.y, z: G.pos.z, v: Math.hypot(G.vel.x, G.vel.y, G.vel.z) });
-      } });
-      if (v !== version) { busy = false; return; }
-      botRes = { good }; entries = ent; drawPath(path); renderList(); renderStatus();
-      if (full) {
-        for (const [name, o] of [['300ms', { hold: 30, tmax: 400 }], ['sloppy (30% lifts)', { hold: 20, lift: 0.3, checkpoints: true, seed: 3, tmax: 400 }]]) {
-          await tick(); if (v !== version) { busy = false; return; }
-          botRes[name] = trial(400, o); renderStatus();
-        }
-      }
+      await ensureSources(); const F = fly(stage); if (v !== version) { busy = false; return; }
+      F.v = v; flown = F; botRes = { good: F.r }; entries = {}; F.entry.forEach((q, i) => { if (q) entries[i] = Object.assign({ speed: Math.round(Math.hypot(q.vx, q.vy, q.vz)) }, q); });
+      drawPath(F.trace.filter((q, k) => k % 2 === 0).map(q => ({ x: q.x, y: q.y, z: q.z, v: Math.hypot(q.vx, q.vz) }))); renderList(); renderStatus(); renderDoctor(); if (!/INPUT|SELECT/.test(document.activeElement && document.activeElement.tagName)) renderInspector();
     } catch (e) { setStatus('bot error: ' + e.message); console.error(e); }
     busy = false; if (pendingRun === null) renderStatus();
+  }
+  // ---------- solver: fit transfers and slopes to the flight ----------
+  const nearEnd = Solver.nearEnd, fitOne = (F, i, damp) => Solver.fitOne(stage.pieces, F, i, damp, stage.fall);
+  async function solve(what, step, rounds) { // runs step(flight, round) until it reports no change; one undo step for the lot
+    if (busy) { setStatus('Wait a moment: the bot is still checking the last change.'); return; }
+    busy = true; try { await ensureSources(); for (let n = 0; n < rounds; n++) { setStatus(what + '... ' + (n + 1)); await tick(); if (!step(fly(stage), n)) break; } } catch (e) { setStatus(what + ' failed: ' + e.message); console.error(e); }
+    busy = false; change(); renderInspector();
+  }
+  function fixTransfers() { const a = ids(), list = a.length > 1 ? a : stage.pieces.map((p, i) => i); return solve('Fitting transfers', F => list.reduce((s, i) => s + fitOne(F, i, 0.6), 0) > 0, 40); }
+  function solveSpeed(i, target) { // tilt block i until the steady rider leaves it at `target` u/s, keeping its shape, and re-fit the transfer after it
+    return solve('Solving the slope', F => { const p = stage.pieces[i], q = F.exit[i], r = F.ramps[i]; if (!p || p.loop || !q || !r) return false;
+      const v = Math.hypot(q.vx, q.vz), s0 = p.s0 ?? (p.C ? -p.C / r.L : SLOPE), s1 = p.s1 ?? (p.C ? -p.C / r.L : SLOPE), dg = nearEnd(r, q) ? 0.5 * (target * target - v * v) / (1600 * r.L) : -0.02;
+      p.s0 = Math.round(clampv(s0 + dg, -0.14, 0.9) * 10000) / 10000; p.s1 = Math.round(clampv(s1 + dg, -0.14, 0.9) * 10000) / 10000; p.C = Math.round(-(p.s0 + p.s1) / 2 * r.L);
+      const moved = fitOne(F, i + 1, 0.5); return Math.abs(v - target) > 40 || moved > 0; }, 30);
+  }
+  // put a window / booster / hoop on the flown line into block i
+  function onFlown(F, i, frac) { const p = stage.pieces[i]; return i > 0 && F && F.ramps[i - 1] ? Solver.onLine(F.trace, F.ramps[i - 1], i - 1, frac !== undefined ? frac * (p.gap ?? 480) : 0) : null; }
+  function addThing(kind) {
+    if (flown && flown.v !== version) { setStatus('The bot is still flying the latest change: try again in a moment.'); return; }
+    const i = sel, p = stage.pieces[i], q = onFlown(flown, i, 0.55); if (!q) { setStatus(i < 1 ? 'Select a block after the first: things go in the flight before it.' : 'The bot never gets to that flight yet. Fix the course up to here first.'); return; }
+    if (kind === 'window') (p.windows = p.windows || []).push(Object.assign(q, { w: 700, h: 640 }));
+    else (p.rings = p.rings || []).push(Object.assign(q, kind === 'boost' ? { kind, R: 520, min: Math.round(Math.hypot(flown.exit[i - 1].vx, flown.exit[i - 1].vz) * 0.95 / 100) * 100 } : { kind, R: 320, boost: 180 }));
+    change(); renderInspector(); setStatus('Placed on the line the bot flies. Move it off that line to make riders earn it.');
+  }
+  async function insertSet(key) {
+    if (busy) { setStatus('Wait a moment: the bot is still checking the last change.'); return; }
+    const at = ids().pop() + 1, before = ramps[at - 1], q = flown && (flown.exit[at - 1] || flown.entry[at - 1]), v = q ? Math.max(1500, Math.hypot(q.vx, q.vz)) : 3000;
+    const { made, boosts } = Solver.insert(stage.pieces, ramps, at, key, v); selectRange(at, at + made.length - 1); sel = at; rebuild();
+    const list = []; for (let i = at; i <= at + made.length; i++) list.push(i);
+    await solve('Fitting ' + SETS[key].label, F => list.reduce((s, i) => s + fitOne(F, i, 0.6), 0) > 0, 30);
+    if (boosts.length) { await ensureSources(); const F = fly(stage); for (const i of boosts) { const b = onFlown(F, i, 0.5); if (b) (stage.pieces[i].rings = stage.pieces[i].rings || []).push(Object.assign(b, { kind: 'boost', R: 520, min: Math.round(v * 0.95 / 100) * 100 })); } change(); }
+    focusSel(); renderInspector(); setStatus(SETS[key].label + ' added for ' + Math.round(v) + ' u/s and its transfers fitted. An odd number of zigzags mirrors the curves further on.');
   }
 
   // ---------- UI ----------
@@ -360,57 +386,58 @@ return { P, ramps, checkpoints, fin, pos, vel, cmd, step, spawnOn, local, ridgeA
 #ed .piece .n{flex:0 0 24px;color:#7d8ab8}#ed .piece .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ed .piece .v{color:#7be3a8;font-size:11px}#ed .piece.bad .t{color:#ff8a8a}
 #ed .ring{border:1px solid #33406e;border-radius:6px;padding:4px 6px;margin:4px 0}
 #ed #edstat{position:sticky;bottom:-10px;background:#0b1020;padding:6px;margin:8px -10px -10px;border-top:1px solid #2a3560;font-size:12px}
-#edhelp{position:fixed;right:10px;bottom:10px;color:#9fb0e0;font:12px system-ui;background:#0e1424cc;padding:6px 10px;border-radius:8px;z-index:20;pointer-events:none}
+#edhelp{position:fixed;right:10px;bottom:10px;max-width:calc(100vw - 390px);color:#9fb0e0;font:12px system-ui;background:#0e1424cc;padding:6px 10px;border-radius:8px;z-index:20;pointer-events:none}
 #edmodal{position:fixed;inset:0;background:#000a;z-index:30;display:flex;align-items:center;justify-content:center}#edmodal>div{background:#0e1424;color:#dfe6ff;padding:14px;border-radius:10px;width:min(720px,92vw)}#edmodal textarea{width:100%;height:50vh;font:11px monospace}`;
     document.head.appendChild(s);
   }
   function setHint(t) { const e = $id('edhint'); if (e) e.textContent = t; }
   function setStatus(t) { const e = $id('edstat'); if (e) e.textContent = t; }
-  // ---------- test runs: 22 simulated riders (1 steady, 1 slow, 20 sloppy) over the whole course ----------
-  let testRes = null, testFalls = {};
+  // ---------- test runs: the same field as tools/check-stage.js (verifier/riders.js). No checkpoints: what counts is who gets from start to finish ----------
+  let testRes = null, testFalls = {}, testPass = [];
+  function renderDoctor() {
+    const e = $id('eddoc'); if (!e || !flown) return; const list = Solver.doctor(stage.pieces, flown.ramps, flown.entry, flown.exit, flown.r, stage.target || 120), col = { bad: '#ff8a8a', warn: '#ffb347', note: '#8fb8ff' }, order = { bad: 0, warn: 1, note: 2 };
+    list.sort((a, b) => order[a.level] - order[b.level] || a.i - b.i);
+    e.innerHTML = '<b>' + (flown.r.res === 'done' ? 'Steady rider: ' + flown.r.t + ' s' : 'Steady rider does not finish') + '</b> <span style="color:#8fa2d6">(target ' + (stage.target || 120) + ' s)</span>' + (list.length ? '' : '<br><span style="color:#7be3a8">No problems found.</span>') +
+      list.slice(0, 14).map(q => '<div style="color:' + col[q.level] + '">' + (q.i >= 0 ? '<a href="#" data-b="' + q.i + '" style="color:inherit">block ' + (q.i + 1) + '</a>: ' : '') + q.text + '</div>').join('') + (list.length > 14 ? '<div style="color:#8fa2d6">and ' + (list.length - 14) + ' more</div>' : '');
+    e.querySelectorAll('a[data-b]').forEach(a => { a.onclick = ev => { ev.preventDefault(); selectOnly(+a.dataset.b); drawSelection(); focusSel(); renderList(); renderInspector(); }; });
+  }
   function renderTests() {
     const e = $id('edtests'); if (!e) return; const T = testRes; if (!T) { e.innerHTML = '<span style="color:#8fa2d6">Press the button to see how often simulated riders finish.</span>'; return; }
-    const pct = Math.round(100 * T.fin / T.n), hard = Object.entries(T.fallsAt).sort((a, b) => b[1] - a[1]).slice(0, 3);
-    e.innerHTML = '<b>' + T.fin + ' of ' + T.n + ' finished (' + pct + '%)</b>' + (T.stale ? ' <i style="color:#ffb347">(course changed since)</i>' : '') + '<br>' +
-      (T.fin ? 'time: best ' + T.best.toFixed(0) + ' s, average ' + T.avg.toFixed(0) + ' s, slowest ' + T.worst.toFixed(0) + ' s<br>' : '') +
-      'falls per finished run: ' + T.fpr.toFixed(1) + ' &nbsp;·&nbsp; top speed ' + Math.round(T.vmax) + ' u/s<br>' +
-      (hard.length ? 'hardest: ' + hard.map(([b, n]) => '<a href="#" data-b="' + b + '" style="color:#7be3a8">block ' + (+b + 1) + '</a> (' + n + ' falls)').join(', ') : 'no falls anywhere') +
-      '<br><span style="color:#8fa2d6">The steady rider: ' + (T.good.res === 'done' ? T.good.t + ' s, ' + T.good.falls + ' falls' : 'did not finish') + '. The slow rider (reacts 3x slower): ' + (T.slow.res === 'done' ? T.slow.t + ' s, ' + T.slow.falls + ' falls' : 'did not finish') + '.</span>' +
-      '<details style="margin-top:4px"><summary style="cursor:pointer;color:#8fa2d6">Is the bot smart?</summary><span style="color:#aab6e0">Not like a person. It is a rule-based rider that knows the whole course, steers to a line along the ridge and holds or lifts a finger on a plan. The steady one reacts every 0.1 s, the slow one every 0.3 s, the 20 sloppy ones lift their finger at random 10 to 30 percent of the time. It does not look for shortcuts or clever lines. So: a high finish rate means the course is fair and forgiving; low means there is a spot a careful player must handle. People can beat it (better lines) or lose to it (nerves), so treat it as a sanity check, not as how hard it feels.</span></details>';
+    const S = T.S, f = r => r.res === 'done' ? r.t + ' s' : 'died on block ' + (r.lt + 1), hard = Object.entries(S.deaths).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    e.innerHTML = '<b>' + S.finished + ' of ' + S.n + ' sloppy riders finish in one go (' + Math.round(100 * S.rate) + '%)</b>' + (T.stale ? ' <i style="color:#ffb347">(course changed since)</i>' : '') + '<br>' +
+      (S.finished ? 'time: median <b>' + S.median.toFixed(0) + ' s</b>, best ' + S.best.toFixed(0) + ', slowest ' + S.worst.toFixed(0) + '<br>' : '') +
+      (hard.length ? 'where they die: ' + hard.map(([b, n]) => '<a href="#" data-b="' + b + '" style="color:#7be3a8">block ' + (+b + 1) + '</a> (' + n + ')').join(', ') : 'nobody dies anywhere') +
+      '<br>steady rider (reacts 0.1 s): ' + f(S.steady) + '. slow rider (0.3 s): ' + f(S.slow) + '.' +
+      '<br><span style="color:#8fa2d6">For scale: the Transit 100%, Undertow and Lantern Rise 81 to 88%, Level 5 50%.</span>' +
+      '<details style="margin-top:4px"><summary style="cursor:pointer;color:#8fa2d6">What do these numbers mean?</summary><span style="color:#aab6e0">The bots know the whole course and never misread it, so they hardly care how narrow a ramp is. Long transfers, windows and quick direction changes are what they feel. People will fail more than this, especially on thin ramps. Use the numbers to find the spikes and compare courses; judge difficulty by riding it.</span></details>';
     e.querySelectorAll('a[data-b]').forEach(a => { a.onclick = ev => { ev.preventDefault(); selectOnly(+a.dataset.b); drawSelection(); focusSel(); renderList(); renderInspector(); }; });
   }
   async function runTests() {
     if (busy) { setStatus('Wait a moment: the bots are still checking the last change.'); return; }
     busy = true; const e = $id('edtests'); const say = t => { if (e) e.textContent = t; };
     try {
-      await ensureSources(); globalThis.SURF_STAGE = clone(stage); const mod = { exports: {} }; new Function('module', botSrc)(mod); const trial = mod.exports(makeSim);
-      const jobs = [{ n: 'good', o: { hold: 10 } }, { n: 'slow', o: { hold: 30 } }]; for (let k = 0; k < 20; k++) jobs.push({ n: 'sloppy', o: { hold: 10 + (k % 3) * 5, lift: 0.1 + (k % 4) * 0.07, seed: k + 3 } });
-      const T = { n: jobs.length, fin: 0, times: [], falls: 0, fallsAt: {}, vmax: 0 }; let done = 0;
-      for (const j of jobs) {
-        say('Running test ' + (++done) + ' of ' + jobs.length + '...'); await tick(); globalThis.__fallLog = [];
-        const r = trial(400, { ...j.o, tmax: 400, checkpoints: true }); if (j.n === 'good') T.good = r; if (j.n === 'slow') T.slow = r;
-        for (const b of globalThis.__fallLog) T.fallsAt[b] = (T.fallsAt[b] || 0) + 1; T.vmax = Math.max(T.vmax, r.vmax || 0);
-        if (r.res === 'done') { T.fin++; T.times.push(r.t); T.falls += r.falls; }
-      }
-      T.best = Math.min(...T.times, 1e9); T.worst = Math.max(...T.times, 0); T.avg = T.times.length ? T.times.reduce((a, b) => a + b, 0) / T.times.length : 0; T.fpr = T.fin ? T.falls / T.fin : 0; T.sig = JSON.stringify(stage.pieces);
-      testRes = T; testFalls = T.fallsAt; renderTests(); renderList();
+      await ensureSources(); const R = module_(riderSrc), trial = module_(botSrc)(makeSim), jobs = R.riders(30), results = [];
+      for (let k = 0; k < jobs.length; k++) { say('Running rider ' + (k + 1) + ' of ' + jobs.length + '...'); await tick(); globalThis.SURF_STAGE = clone(stage); results.push({ n: jobs[k].n, r: trial(400, Object.assign({ tmax: 400 }, jobs[k].o)) }); }
+      const S = R.summarize(results); testRes = { S, sig: JSON.stringify(stage.pieces) }; testPass = S.pass; testFalls = S.deaths; renderTests(); renderList();
     } catch (err) { say('Test runs failed: ' + err.message); console.error(err); }
     busy = false;
   }
   function renderStatus() {
     const e = $id('edstat'); if (!e) return;
-    if (!botRes) { e.textContent = 'edit a piece; the good bot runs automatically'; return; }
-    const f = (n, r) => n + ': ' + (r.res === 'done' ? r.t + 's, ' + r.falls + ' falls' : 'FAILED at piece ' + (r.lt + 1) + (r.falls ? ' (' + r.falls + ' falls)' : ''));
-    e.innerHTML = Object.entries(botRes).map(([n, r]) => (n === 'good' ? '<b>' : '') + f(n === 'good' ? 'good bot' : n, r) + (n === 'good' ? '</b>' : '')).join('<br>') + (Object.keys(botRes).length < 3 ? '<br><i>(Full check runs the other bots)</i>' : '');
+    if (!botRes) { e.textContent = 'edit a block; the steady bot runs automatically'; return; }
+    const f = (n, r) => n + ': ' + (r.res === 'done' ? r.t + ' s, start to finish' : 'dies on block ' + (r.lt + 1) + ' at ' + r.t + ' s');
+    e.innerHTML = '<b>' + f('steady bot', botRes.good) + '</b>';
   }
   function label(p, i) {
     const k = kind(p); let s = k;
     if (k === 'ramp') s += ' L' + p.L + (p.C ? ' climb ' + p.C : '') + (p.zig ? ' zig' : '');
     else if (k === 'turn') s += ' ' + p.turn + '° R' + p.R + (p.C ? ' climb ' + p.C : '') + (p.zig ? ' zig' : '');
     else s += ' R' + p.loop.R + (p.loop.turns > 1 ? ' x' + p.loop.turns : '') + (p.loop.bank ? ' bank ' + p.loop.bank : '');
-    if (p.cp) s += '  [checkpoint]';
+    if (p.label) s = p.label + ': ' + s;
+    if (p.surface) s += '  [dive landing]';
+    if (p.windows) s += '  ' + p.windows.map(() => '\u25a2').join('');
     if (p.W && k !== 'loop' && k !== 'swirl') s += ' W' + p.W;
-    if (p.rings) s += '  ' + p.rings.map(r => r.kind === 'portal' ? '◎' : '○').join('');
+    if (p.rings) s += '  ' + p.rings.map(r => r.kind === 'portal' ? '◎' : r.kind === 'boost' ? '⏫' : '○').join('');
     return s;
   }
   function renderList() {
@@ -422,7 +449,7 @@ return { P, ramps, checkpoints, fin, pos, vel, cmd, step, spawnOn, local, ridgeA
       d.className = 'piece' + (multi.has(i) ? ' sel' : '') + (i === failAt || i === failAt + 1 ? ' bad' : '');
       d.innerHTML = '<span class="n">' + (i + 1) + '</span><span class="t"></span><span class="v"></span>';
       d.querySelector('.t').textContent = label(p, i);
-      d.querySelector('.v').textContent = (e ? e.speed + ' u/s' : (botRes && i > 0 && !(i in entries) ? 'skipped' : '')) + (testFalls[i] ? '  \u00d7' + testFalls[i] + ' falls' : '');
+      d.querySelector('.v').textContent = (e ? e.speed + ' u/s' : (botRes && i > 0 && !(i in entries) ? 'skipped' : '')) + (testFalls[i] ? '  ' + testFalls[i] + ' die' + (testPass[i] != null ? ' (' + Math.round(100 * testPass[i]) + '% get past)' : '') : '');
       d.onclick = ev => { if (ev.shiftKey) selectRange(sel, i); else selectOnly(i); drawSelection(); focusSel(); renderList(); renderInspector(); };
       box.appendChild(d);
     });
@@ -447,20 +474,32 @@ return { P, ramps, checkpoints, fin, pos, vel, cmd, step, spawnOn, local, ridgeA
     else if (k === 'turn') { F_TURN.forEach(s => numField(box, p, s, ch)); numField(box, p, F_RAMP[2], ch); }
     else F_LOOP.forEach(s => numField(box, p.loop, s, ch));
     if (k !== 'loop' && k !== 'swirl') { // flatten: the face angle (default 51 deg); lower = a flatter, gentler ramp
-      const row = document.createElement('div'); row.className = 'row'; const lab = document.createElement('label'); lab.textContent = 'Steepness'; const sl = document.createElement('input'); sl.type = 'range'; sl.min = 8; sl.max = 68; sl.step = 1; sl.style.flex = '1';
+      const row = document.createElement('div'); row.className = 'row'; const lab = document.createElement('label'); lab.textContent = 'Steepness'; const sl = document.createElement('input'); sl.type = 'range'; sl.min = 8; sl.max = 63; sl.step = 1; sl.style.flex = '1';
       const val = document.createElement('small'), cur = Math.round(Math.atan(p.hr || 1.25) * 57.2958); sl.value = cur; val.textContent = cur + '°'; val.style.flex = '0 0 36px';
       sl.oninput = () => { const dg = +sl.value; if (dg === 51) delete p.hr; else p.hr = Math.round(Math.tan(dg * 0.0174533) * 1000) / 1000; val.textContent = dg + '°'; dirty = true; };
       sl.onchange = () => { snapshot(); rebuild(); renderList(); }; row.append(lab, sl, val); box.appendChild(row);
     }
-    if (k !== 'loop' && k !== 'swirl') { checkField(box, p, 'half', 'Single-sided (only the face you ride)', ch); checkField(box, p, 'zig', 'Zigzag', ch); checkField(box, p, 'cp', 'Checkpoint', ch); }
+    if (k !== 'loop' && k !== 'swirl') { checkField(box, p, 'half', 'Single-sided (only the face you ride)', ch); checkField(box, p, 'zig', 'Zigzag', ch); }
+    { const row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<label>Section name</label>'; const t = document.createElement('input'); t.value = p.label || ''; t.placeholder = 'e.g. 2 The dive'; t.style.flex = '1'; t.onchange = () => { if (t.value.trim()) p.label = t.value.trim(); else delete p.label; change(); }; row.appendChild(t); box.appendChild(row); }
+    if (stage.scenery === 'undertow') checkField(box, p, 'surface', 'Dive landing: the sea lies just above', ch);
+    if (k !== 'loop' && k !== 'swirl') { // solve the slope for a speed
+      const row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<label>Leave this block at</label>'; const n = document.createElement('input'); n.type = 'number'; n.step = 100; const q = flown && flown.exit[sel]; n.value = q ? Math.round(Math.hypot(q.vx, q.vz) / 100) * 100 : 3000;
+      const b = document.createElement('button'); b.textContent = 'Solve slope'; b.onclick = () => solveSpeed(sel, Math.max(800, Math.min(8000, +n.value || 3000))); row.append(n, b); box.appendChild(row); }
+    if (sel > 0) { // things in the flight before this block
+      const head = document.createElement('h3'); head.textContent = 'In the flight before this block'; box.appendChild(head);
+      const adds = document.createElement('div'); for (const [t, kd] of [['+ Window', 'window'], ['+ Booster', 'boost'], ['+ Hoop', 'hoop']]) { const b = document.createElement('button'); b.textContent = t; b.onclick = () => addThing(kd); adds.appendChild(b); } box.appendChild(adds);
+      const things = [...(p.windows || []).map(o => ({ o, key: 'windows', name: 'Window', f: F_WIN })), ...(p.rings || []).map(o => ({ o, key: 'rings', name: o.kind === 'boost' ? 'Booster' : o.kind === 'portal' ? 'Portal' : 'Hoop', f: o.kind === 'boost' ? F_BOOST : F_HOOP }))].filter(t => !t.o.at);
+      for (const t of things) { const d = document.createElement('div'); d.className = 'ring'; d.innerHTML = '<b>' + t.name + '</b> '; const mv = document.createElement('button'); mv.textContent = 'Onto the flown line'; mv.onclick = () => { const q = flown && Solver.onLine(flown.trace, flown.ramps[sel - 1], sel - 1, t.o.d || 0); if (q) { t.o.s = q.s; t.o.y = q.y; ch(); renderInspector(); } else setStatus('The bot does not fly that far yet.'); };
+        const rm = document.createElement('button'); rm.textContent = 'Remove'; rm.className = 'danger'; rm.onclick = () => { p[t.key].splice(p[t.key].indexOf(t.o), 1); if (!p[t.key].length) delete p[t.key]; ch(); renderInspector(); }; d.append(mv, rm); t.f.forEach(sp => numField(d, t.o, sp, ch)); box.appendChild(d); }
+    }
     if (k !== 'loop' && k !== 'swirl') { // free-form structure: placement anywhere, explicit face side, curves that bend away from the face, stages
-      const f = document.createElement('details'); f.innerHTML = '<summary style="cursor:pointer;color:#8fa2d6;font-size:12px;margin:6px 0">Free placement and stages</summary>';
+      const f = document.createElement('details'); f.innerHTML = '<summary style="cursor:pointer;color:#8fa2d6;font-size:12px;margin:6px 0">Free placement</summary>';
       const fr = document.createElement('div'); fr.className = 'row'; const fl = document.createElement('label'); fl.textContent = 'Place freely (not chained)'; const fc = document.createElement('input'); fc.type = 'checkbox'; fc.checked = !!p.at;
       fc.onchange = () => { const r = ramps[sel]; if (fc.checked && r) p.at = [Math.round(r.sx), Math.round(r.oy), Math.round(r.sz), Math.round(r.h0 * 57.2958 * 10) / 10]; else delete p.at; ch(); renderInspector(); }; fr.append(fl, fc); f.appendChild(fr);
       if (p.at) [['X', 0, 1], ['Base height', 1, 10], ['Z', 2, 1], ['Heading (deg)', 3, 1]].forEach(([lab, i, st]) => { const row = document.createElement('div'); row.className = 'row'; const l = document.createElement('label'); l.textContent = lab; const n = document.createElement('input'); n.type = 'number'; n.step = st; n.value = p.at[i]; n.onchange = () => { const v = +n.value; if (Number.isFinite(v)) { p.at[i] = v; ch(); } }; row.append(l, n); f.appendChild(row); });
       numField(f, p, ['side', 'Face side (1 right, -1 left)', -1, 1, 2, 'Which face you ride; blank = follows the zigzags'], ch);
       if (k === 'turn') checkField(f, p, 'away', 'Bend away from the face (convex)', ch);
-      checkField(f, p, 'stage', 'Starts a stage (checkpoint, its own falls)', ch); checkField(f, p, 'exit', 'Stage exit: flying off its end goes to the next stage', ch); checkField(f, p, 'aux', 'Side surface (rideable, not on the route)', ch);
+      checkField(f, p, 'aux', 'Side surface (rideable, not on the route)', ch);
       box.appendChild(f);
     }
     const d = document.createElement('details'); d.innerHTML = '<summary style="cursor:pointer;color:#8fa2d6;font-size:12px;margin:6px 0">Exact position numbers</summary>';
@@ -485,7 +524,7 @@ return { P, ramps, checkpoints, fin, pos, vel, cmd, step, spawnOn, local, ridgeA
   function play(from) {
     try {
       localStorage.setItem('surf_custom_stage', JSON.stringify(stage)); localStorage.setItem('surf_custom_id', stage.id || '');
-      localStorage.setItem('surf_custom_from', from !== undefined && entries[from] ? JSON.stringify({ ...entries[from], cpRamp: entries[from].cpRamp ?? 0 }) : '');
+      localStorage.setItem('surf_custom_from', from !== undefined && entries[from] ? JSON.stringify(entries[from]) : '');
       window.open(location.pathname + '#custom', '_blank');
     } catch (e) { alert('Could not open the game: ' + e.message); }
   }
@@ -507,12 +546,12 @@ return { P, ramps, checkpoints, fin, pos, vel, cmd, step, spawnOn, local, ridgeA
   }
   function adopt(st, note) { fileHandle = null; stage = st; if (!stage.id) stage.id = Courses.uid(); Courses.save(stage); savedJ = Courses.json(stage.id); sel = 0; hist = []; histI = -1; snapshot(); refresh(true); setStatus(note || ''); }
   function guard(next) { if (!unsaved()) { next(); return; } popup('Unsaved changes', 'Your current course has changes that are not saved. What now?', [['Save, then continue', () => { saveCourse(); next(); }, 'primary'], ['Discard the changes', next, 'danger'], ['Cancel']]); }
-  function newCourse() { guard(() => adopt({ name: 'New course', scenery: 'plain', theme0: 0, pieces: [{ L: 3000 }, { L: 3500, gap: 700, drop: 1200 }, { turn: 60, R: 6500 }, { L: 3500, cp: true }] }, 'New course created and saved.')); }
+  function newCourse() { guard(() => adopt(starter(), 'New course created and saved.')); }
   function copyFrom() {
-    guard(() => { const mine = Courses.list().map(c => ({ t: c.name, s: c.pieces + ' pieces', my: c.id }));
-      chooser('Copy which course?  The original is never touched.', [['Built-in levels', [1, 2, 3, 5].map(n => ({ t: 'Level ' + n + '  ' + LEVEL_NAMES[n], s: 'built in', lvl: n }))], ['My courses', mine]], it => {
-        let st; if (it.lvl) { st = fromLevel(it.lvl); st.name = 'Level ' + it.lvl + ' copy'; } else { st = Courses.get(it.my); st.name = (st.name || 'Course') + ' copy'; }
-        delete st.id; adopt(st, 'Copy made and saved: ' + st.name + '. Edit freely, the original is untouched.'); }); });
+    guard(() => { const mine = Courses.list().map(c => ({ t: c.name, s: c.pieces + ' blocks', my: c.id }));
+      Courses.index().then(shipped => chooser('Copy which course?  The original is never touched.', [['Shipped courses', shipped.map(c => ({ t: c.name, s: c.author, file: c.file }))], ['Built-in levels', [1, 2, 3, 5].map(n => ({ t: 'Level ' + n + '  ' + LEVEL_NAMES[n], s: 'built in', lvl: n }))], ['My courses', mine]], it => {
+        let st; try { if (it.lvl) st = fromLevel(it.lvl); else if (it.file) st = Courses.readFileSync(it.file); else st = Courses.get(it.my); } catch (e) { setStatus('Could not read that course: ' + e.message); return; }
+        st.name = (it.lvl ? 'Level ' + it.lvl : st.name || 'Course') + ' copy'; delete st.id; adopt(st, 'Copy made and saved: ' + st.name + '. Edit freely, the original is untouched.'); })); });
   }
   function openCourse() {
     guard(() => { const mine = Courses.list().map(c => ({ t: c.name, s: c.pieces + ' pieces, ' + new Date(c.updated).toLocaleDateString(), my: c.id })); if (!mine.length) { setStatus('No saved courses yet. Use New or Copy.'); return; }
@@ -545,7 +584,7 @@ return { P, ramps, checkpoints, fin, pos, vel, cmd, step, spawnOn, local, ridgeA
     popup('Save a copy as...', inp, [['Save copy', () => { const st = clone(stage); st.name = inp.value.trim() || 'Untitled'; delete st.id; adopt(st, 'Saved as "' + st.name + '". You are now editing the copy; the earlier saved version is unchanged.'); }, 'primary'], ['Cancel']]); inp.select();
   }
   function deleteCourse() {
-    popup('Delete this course?', '"' + (stage.name || 'Untitled') + '" will be removed from My courses. This cannot be undone. Built-in levels are not affected.', [['Delete it', () => { Courses.remove(stage.id); adopt({ name: 'New course', scenery: 'plain', theme0: 0, pieces: [{ L: 3000 }, { L: 3500, gap: 700, drop: 1200 }, { turn: 60, R: 6500 }, { L: 3500, cp: true }] }, 'Deleted. A fresh course was created.'); }, 'danger'], ['Cancel']]);
+    popup('Delete this course?', '"' + (stage.name || 'Untitled') + '" will be removed from My courses. This cannot be undone. Built-in levels are not affected.', [['Delete it', () => { Courses.remove(stage.id); adopt(starter(), 'Deleted. A fresh course was created.'); }, 'danger'], ['Cancel']]);
   }
   function shareLink() {
     const url = location.origin + location.pathname + '#share-' + Courses.encode(stage), ta = document.createElement('textarea'); ta.value = url; ta.readOnly = true; ta.style.cssText = 'width:100%;height:110px;margin-top:8px;background:#18203a;color:#fff;border:1px solid #33406e;border-radius:6px;box-sizing:border-box;font:11px monospace';
@@ -581,12 +620,22 @@ return { P, ramps, checkpoints, fin, pos, vel, cmd, step, spawnOn, local, ridgeA
     bt('+ Ramp', () => add('ramp')); bt('+ Turn', () => add('turn')); bt('+ Zigzag', () => add('zig')); bt('Duplicate', dup); bt('Delete', del, 'danger'); bt('Undo', () => undo(-1)); bt('Redo', () => undo(1)); bt('Join to previous', joinToPrev); bt('Top view', toggleTop); bt('Flag back to block 1', () => { delete stage.spawn; change(); });
     bt('▶ Play', () => play(), 'go'); bt('▶ Play from selected', () => play(sel));
     ed.appendChild(bar);
+    const sh = document.createElement('details'); sh.open = true; sh.innerHTML = '<summary style="cursor:pointer;color:#8fa2d6;font-size:12px;margin:4px 0">Set pieces (added after the selection, sized to your speed there)</summary>';
+    const sets = document.createElement('div'); for (const k in SETS) { const b = document.createElement('button'); b.textContent = '+ ' + SETS[k].label; b.title = SETS[k].tip; b.onclick = () => insertSet(k); b.onmouseenter = () => setHint(SETS[k].tip); b.onmouseleave = () => setHint(''); sets.appendChild(b); }
+    const fx = document.createElement('button'); fx.textContent = 'Fix transfers'; fx.title = 'Moves each next block up or down until it sits under the flight into it (selected blocks, or all)'; fx.style.cssText = 'background:#1f4a7a;font-weight:600'; fx.onclick = fixTransfers; sets.appendChild(fx); sh.appendChild(sets); ed.appendChild(sh);
+    const doc = document.createElement('div'); doc.id = 'eddoc'; doc.style.cssText = 'font-size:12px;line-height:1.5;margin:6px 0;padding:6px 8px;background:#111a34;border-radius:8px'; ed.appendChild(doc); renderDoctor();
     const det = document.createElement('details'); det.innerHTML = '<summary style="cursor:pointer;color:#8fa2d6;font-size:12px;margin:4px 0">More settings (scenery, music, physics)</summary>'; const top = document.createElement('div'); det.appendChild(top);
     const sr = document.createElement('div'); sr.className = 'row'; sr.innerHTML = '<label>Scenery</label>';
-    const sc = document.createElement('select'); for (const o of ['plain', 'descent']) { const op = document.createElement('option'); op.value = op.textContent = o; sc.appendChild(op); } sc.value = stage.scenery || 'plain';
+    const sc = document.createElement('select'); for (const o of ['plain', 'undertow', 'lanterns', 'mains', 'ink', 'descent']) { const op = document.createElement('option'); op.value = op.textContent = o; sc.appendChild(op); } sc.value = stage.scenery || 'plain';
     sc.onchange = () => { stage.scenery = sc.value; change(); }; sr.appendChild(sc);
     const t0 = document.createElement('select'); ['moon', 'atmosphere', 'sky', 'Earth'].forEach((o, i) => { const op = document.createElement('option'); op.value = i; op.textContent = 'start: ' + o; t0.appendChild(op); }); t0.value = stage.theme0 || 0;
-    t0.onchange = () => { stage.theme0 = +t0.value; change(); }; sr.appendChild(t0); top.appendChild(sr);
+    t0.onchange = () => { stage.theme0 = +t0.value; change(); }; if (stage.scenery === 'descent') sr.appendChild(t0); top.appendChild(sr);
+    const opt = (label, checked, onChange) => { const row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<label>' + label + '</label>'; const c = document.createElement('input'); c.type = 'checkbox'; c.checked = checked; c.onchange = () => onChange(c.checked); row.appendChild(c); top.appendChild(row); };
+    opt('Show scenery here (slow)', !!globalThis.EDIT_SCENERY, on => { globalThis.EDIT_SCENERY = on; rebuild(); });
+    opt('Landing lights', !!stage.guide, on => { if (on) stage.guide = 0xfff2c4; else delete stage.guide; change(); });
+    const pr = document.createElement('div'); pr.className = 'row'; pr.innerHTML = '<label>Sky colours</label>'; const ps = document.createElement('select'); for (const [v, t] of [['', 'keep as is'], ['none', 'default sky'], ['intro', 'copy: Transit dusk'], ['undertow', 'copy: Undertow'], ['lanterns', 'copy: Lantern night'], ['ink', 'copy: Ink']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; ps.appendChild(o); }
+    ps.onchange = () => { const v = ps.value; ps.value = ''; if (!v) return; if (v === 'none') { delete stage.palette; change(); return; } try { const s = Courses.readFileSync(v); if (s.palette) { stage.palette = s.palette; change(); } else setStatus('That course has no sky colours of its own.'); } catch (e) { setStatus(e.message); } }; pr.appendChild(ps); top.appendChild(pr);
+    const tr = document.createElement('div'); tr.className = 'row'; tr.innerHTML = '<label>Target time (s)</label>'; const ti = document.createElement('input'); ti.type = 'number'; ti.min = 30; ti.max = 300; ti.step = 5; ti.value = stage.target || 120; ti.onchange = () => { stage.target = Math.max(30, Math.min(300, +ti.value || 120)); snapshot(); renderDoctor(); }; tr.appendChild(ti); top.appendChild(tr);
     const fr = document.createElement('div'); fr.className = 'row'; fr.innerHTML = '<label>Music</label>';
     const ms = document.createElement('select'), fillSongs = list => { ms.innerHTML = ''; const ids = ['', ...list.map(x => x.id)]; if (stage.music && !ids.includes(stage.music)) ids.push(stage.music); for (const o of ids) { const op = document.createElement('option'); const f = list.find(x => x.id === o); op.value = o; op.textContent = o ? (f ? f.name + ' (' + o + ')' : o + ' (your song id)') : 'none'; ms.appendChild(op); } ms.value = stage.music || ''; };
     fillSongs(SONGS); Courses.songs().then(l => { if (l.length) { SONGS = l; fillSongs(l); } });
@@ -598,9 +647,9 @@ return { P, ramps, checkpoints, fin, pos, vel, cmd, step, spawnOn, local, ridgeA
     const fl = document.createElement('input'); fl.type = 'number'; fl.step = '0.05'; fl.min = '0'; fl.max = '1'; fl.value = stage.fall ?? 0; fl.onchange = () => { stage.fall = +fl.value || 0; if (!stage.fall) delete stage.fall; change(); }; fr3.prepend(fl); top.appendChild(fr3);
     const insp = document.createElement('div'); insp.id = 'edinsp'; ed.appendChild(insp);
     const tb = document.createElement('div'); tb.style.cssText = 'margin:8px 0';
-    const tbtn = document.createElement('button'); tbtn.textContent = '▶ Test runs (bots)'; tbtn.title = 'Runs 22 simulated riders over the whole course and reports how many finish'; tbtn.style.cssText = 'margin:0 6px 0 0;padding:8px 12px;font-size:13px;font-weight:600;background:#1f4a7a'; tbtn.onclick = () => runTests(); tb.appendChild(tbtn);
+    const tbtn = document.createElement('button'); tbtn.textContent = '▶ Test runs (bots)'; tbtn.title = 'Runs 32 simulated riders from the start: how many finish in one go, how long it takes, where they die'; tbtn.style.cssText = 'margin:0 6px 0 0;padding:8px 12px;font-size:13px;font-weight:600;background:#1f4a7a'; tbtn.onclick = () => runTests(); tb.appendChild(tbtn);
     const tres = document.createElement('div'); tres.id = 'edtests'; tres.style.cssText = 'font-size:12px;line-height:1.5;margin-top:6px;color:#cfe0ff'; tb.appendChild(tres); ed.appendChild(tb); renderTests();
-    const dl = document.createElement('details'); dl.open = true; dl.innerHTML = '<summary style="cursor:pointer;color:#8fa2d6;font-size:12px;margin:6px 0">All blocks (click to select; speed is where the bot enters it; red = the bot fell here)</summary>';
+    const dl = document.createElement('details'); dl.open = true; dl.innerHTML = '<summary style="cursor:pointer;color:#8fa2d6;font-size:12px;margin:6px 0">All blocks (click to select; speed is where the bot enters it; red = the bot dies here)</summary>';
     const list = document.createElement('div'); list.id = 'edlist'; dl.appendChild(list); ed.appendChild(dl);
     ed.appendChild(det);
     const st = document.createElement('div'); st.id = 'edstat'; ed.appendChild(st);
@@ -669,7 +718,7 @@ return { P, ramps, checkpoints, fin, pos, vel, cmd, step, spawnOn, local, ridgeA
     if (dirty && now - lastRb > 90) { dirty = false; lastRb = now; rebuild(); if (hDrag && hDrag.comp) { compensate(hDrag); rebuild(); } renderList(); }
     placeHandles();
     camera.lookAt(cam.tx, cam.ty, cam.tz); camera.fov = 50; camera.near = Math.max(10, cam.dist / 3000); camera.far = 4e6; camera.updateProjectionMatrix();
-    scene.fog.far = FOG_FAR * 3; tickTheme(dt); updateSky(dt, now); updateRings(dt, now); updateWorld(dt, now); stars.position.copy(camera.position);
+    tickTheme(dt); updateSky(dt, now); updateRings(dt, now); updateWorld(dt, now); scene.fog.near = Math.max(6000, cam.dist * 0.9); scene.fog.far = Math.max(FOG_FAR * 3, cam.dist * 3.5); /* long courses are framed from far away: the haze must start behind them */ stars.position.copy(camera.position);
     renderer.setRenderTarget(null); renderer.render(scene, camera);
     const w = innerWidth - 360; if (w > 100) camera.aspect = innerWidth / innerHeight;
   }

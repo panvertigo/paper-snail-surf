@@ -51,7 +51,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #220 2026-12-01 01:54</div>
+<div id="build">build #221 2026-12-01 02:28</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -91,10 +91,11 @@ canvas{display:block;touch-action:none}
 <div id="flash"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Reflector.js"></script>
-<script src="music.js?v=74"></script>
+<script src="music.js?v=75"></script>
 <script src="racers.js"></script>
-<script src="courses.js?v=3"></script>
-<script src="worlds.js?v=2"></script>
+<script src="courses.js?v=4"></script>
+<script src="solver.js?v=1"></script>
+<script src="worlds.js?v=3"></script>
 <script>
 try { globalThis.SURF_LEVEL = globalThis.SURF_LEVEL || +((location.hash.match(/^#level-(\d)$/) || [])[1]) || +localStorage.getItem('surf_level') || 1; } catch (e) { globalThis.SURF_LEVEL = globalThis.SURF_LEVEL || 1; }
 class V { constructor() { this.x = this.y = this.z = 0; } set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; } }
@@ -760,6 +761,7 @@ function step() {
     const u = dx * fin.dir[0] + dz * fin.dir[2], v = dx * fin.right[0] + dz * fin.right[2];
     overPad = u > fin.u0 - 60 && u < fin.u1 && Math.abs(v) < fin.half && pos.y > fin.y - 150;
     if (fin.cr) { const du = u - fin.cu, dv = v - fin.cv; if (du * du + dv * dv <= fin.cr * fin.cr && pos.y > fin.y - 150 && pos.y < fin.y + fin.ch) { finish(); return; } } // through the column of light = finish
+    if (fin.cr && u >= fin.u1 && (ox - fin.x) * fin.dir[0] + (oz - fin.z) * fin.dir[2] < fin.u1 && Math.abs(v) < 2 * fin.half && pos.y > fin.y - 150) { finish(); return; } // flew clean over the pad: too fast is not a fall, it counts
     if (overPad && pos.y - P.r <= fin.y) { pos.y = fin.y + P.r; finish(); return; }
   }
   // a tube is a closed circle with no friction: too slow to clear it you would roll back and forth in the trough forever, so that counts as a fall
@@ -1458,7 +1460,7 @@ function buildTowns() {
   for (const o of [townPts, townLines, nightGround, wheel, town]) if (o) { scene.remove(o); o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }
   townPts = townLines = nightGround = wheel = town = null;
   if (stageMeta.scenery === 'mains' && ramps.length) { try { buildMains(); } catch (e) { console.error('buildMains', e); mains = null; } return; } // the Pneumatic Mains: ribs and lamps along the course
-  if (isWorld(stageMeta.scenery) && ramps.length) { try { buildWorld(stageMeta.scenery); } catch (e) { console.error('buildWorld', e); } return; }
+  if (isWorld(stageMeta.scenery) && ramps.length) { if (/^#edit/.test(location.hash) && !globalThis.EDIT_SCENERY) return; /* thousands of props: only on request in the editor */ try { buildWorld(stageMeta.scenery); } catch (e) { console.error('buildWorld', e); } return; }
   if (stageMeta.scenery === 'loft' && ramps.length) { buildLoft(); return; } // the loft: wooden floor, giant furniture, hanging lamps, rare windows onto the city
   if (!FUSION || !TOWN || !stageMeta.night || !ramps.length || /^#edit/.test(location.hash)) return;
   buildNightSky();
@@ -2422,12 +2424,13 @@ function fireCannon() { // aim from the pad at the start along a ballistic arc, 
   setTheme(0, true); Music.at(0); Sfx.portal(); fovKick += 20; showMsg(''); prevPos.copy(pos); hud();
 }
 function finish() {
-  if (fin.cannon !== false && !stageMeta.park) { const dx = pos.x - fin.x, dz = pos.z - fin.z, v = dx * fin.right[0] + dz * fin.right[2]; if (v > fin.half * 0.3) { fireCannon(); return; } } // landed on the cannon side
   state = 'done'; Sfx.finish(); if (!aheadFin) Music.trigger('finish'); Music.end();
   if (flow.score > flow.best) { flow.best = flow.score; flow.newBest = true; store.set('surf_style_L' + LKEY, String(Math.round(flow.score))); }
   const prev = best, pb = !flyStart && (!best || tRun < best), diff = prev ? (tRun - prev >= 0 ? '+' : '') + (tRun - prev).toFixed(2) : '';
   if (pb) { best = tRun; store.set(BK, best); store.set(GK, JSON.stringify(ghostRec)); }
   hud();
+  // landed on the cannon side of the pad: the time is already counted, now you are shot back toward the start
+  if (fin.cannon !== false && !stageMeta.park) { const dx = pos.x - fin.x, dz = pos.z - fin.z, u = dx * fin.dir[0] + dz * fin.dir[2], v = dx * fin.right[0] + dz * fin.right[2]; if (v > fin.half * 0.3 && u < fin.u1 - 100) { const t = tRun; state = 'run'; fireCannon(); showMsg('<b>' + t.toFixed(2) + 's</b>' + (pb ? '<br>New best!' : '')); setTimeout(() => { if (state === 'run') showMsg(''); }, 2500); return; } }
   showMsg('<b>' + tRun.toFixed(2) + 's</b><br>' + (flyStart ? 'Flying start (not counted)' : pb ? 'New best!' + (diff ? '  ' + diff : '') : 'Best ' + best.toFixed(2) + 's  ' + diff) + '<br><br>Touch to go again');
 }
 

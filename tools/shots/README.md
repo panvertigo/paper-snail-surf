@@ -10,3 +10,4 @@ Setup once: `cd tools/shots && npm i puppeteer-core` (needs Chrome at C:/Program
    - `node dbg.js "#file-intro" "pre js" "post js (result printed)" out.png`
    - `node air.js "#file-intro" out.png "state='run'; pos.y += 30000; vel.y = -1500; ''"` = a frame in the air at 2x.
 Limits: it does NOT reproduce phone-only artefacts (coloured speckle from iOS canvas/alpha handling, blend rounding). Check those on the phone with `?perf=1` and `?hide=`.
+- `node ride.js undertow out_ 10,43,70` = frames along the steady bot's real line at those times (any levels/ course).
