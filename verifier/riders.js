@@ -5,8 +5,8 @@ const HOLD = [10, 10, 15, 10, 20, 15, 10, 25], LIFT = [0.04, 0.11, 0.07, 0.19, 0
 function riders(n = 40) {
   const out = [{ n: 'steady', o: { hold: 10 } }, { n: 'slow', o: { hold: 30 } }];
   for (let k = 0; k < n; k++) {
-    const side = ((k * 37) % 21 - 10) * 12;
-    out.push({ n: 'sloppy', o: { hold: HOLD[k % HOLD.length], lift: LIFT[(k * 3) % LIFT.length], seed: k * 7 + 3, init: G => { const r = G.ramps[0], rt = G.rightOf(r.h0); G.pos.x += rt[0] * side; G.pos.z += rt[2] * side; } } });
+    const side = ((k * 37) % 21) * 6; // 0..120 further down the face you ride (never over the ridge: that is a different course)
+    out.push({ n: 'sloppy', o: { hold: HOLD[k % HOLD.length], lift: LIFT[(k * 3) % LIFT.length], seed: k * 7 + 3, init: G => { const r = G.ramps[0], rt = G.rightOf(r.h0), d = r.side * side; G.pos.x += rt[0] * d; G.pos.z += rt[2] * d; } } });
   }
   return out;
 }
