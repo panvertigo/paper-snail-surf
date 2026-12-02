@@ -57,12 +57,12 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #222 2026-12-01 12:42</div>
+<div id="build">build #223 2026-12-02 01:53</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
   <label>Level</label>
-  <div class="row" id="lvl"><button data-f="intro">Intro<br>the Transit</button><button data-f="undertow">Undertow<br>the deep</button><button data-f="lanterns">Lantern<br>rise</button><button data-f="ink">Ink<br>black water</button><button data-l="5">Grand<br>descent</button></div>
+  <div class="row" id="lvl"><button data-f="intro">Intro<br>the Transit</button><button data-f="undertow">Undertow<br>the deep</button><button data-f="lanterns">Lantern<br>rise</button><button data-f="ink">Ink<br>the well</button><button data-l="5">Grand<br>descent</button></div>
   <label>More courses (shared and saved)</label>
   <select id="courses" style="width:100%;padding:6px;border-radius:8px;background:#ffffff22;color:#fff;border:0"><option value="">Choose a course...</option></select>
   <label>Music <span id="musv"></span></label>
@@ -103,7 +103,7 @@ canvas{display:block;touch-action:none}
 <script src="racers.js"></script>
 <script src="courses.js?v=4"></script>
 <script src="solver.js?v=1"></script>
-<script src="worlds.js?v=3"></script>
+<script src="worlds.js?v=4"></script>
 <script>
 try { globalThis.SURF_LEVEL = globalThis.SURF_LEVEL || +((location.hash.match(/^#level-(\d)$/) || [])[1]) || +localStorage.getItem('surf_level') || 1; } catch (e) { globalThis.SURF_LEVEL = globalThis.SURF_LEVEL || 1; }
 class V { constructor() { this.x = this.y = this.z = 0; } set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; } }
@@ -648,11 +648,12 @@ function parkCarve() { // on the surface: velocity swings toward where you face 
   }
   vel.x = n[0] * vn + tx; vel.y = n[1] * vn + ty; vel.z = n[2] * vn + tz;
 }
-// Shortcuts: you are not falling while you can still reach one of the next dozen pieces: it is still above its lowest point (900 slack) and, at your horizontal speed,
+// Shortcuts: you are not falling while you can still reach one of the next dozen pieces (stage `look` changes the dozen: a spiral stacked laps deep sets 2, so you cannot plunge down
+// the well): it is still above its lowest point (900 slack) and, at your horizontal speed,
 // you can cover the distance to its footprint in the time it takes to drop to its level. Flying over it, or flying a long arc at it, both count.
 function aboveRampAhead() {
   const hs = dhypot(vel.x, vel.z), vd = -vel.y;
-  for (let i = Math.max(ramps[lastTouched].stSt ?? 0, lastTouched - 1), i1 = Math.min(ramps.length - 1, lastTouched + 12, ramps[lastTouched].stEnd ?? Infinity); i <= i1; i++) {
+  for (let i = Math.max(ramps[lastTouched].stSt ?? 0, lastTouched - 1), i1 = Math.min(ramps.length - 1, lastTouched + (stageMeta.look ?? 12), ramps[lastTouched].stEnd ?? Infinity); i <= i1; i++) {
     const r = ramps[i], base = r.tube ? r.oy : Math.min(r.oy, r.ey), dy = pos.y - base;
     if (dy < -900) continue;
     const t = dy > 0 ? (vd + Math.sqrt(Math.max(0, vd * vd + 2 * P.g * dy))) / P.g : 0, reach = hs * Math.max(0, t) * 1.3 + 800; // 1.3: leaning nose up stretches an arc by about a third
@@ -2399,6 +2400,7 @@ function musicAhead() { if (state === 'run' && stageMeta.music && !stageMeta.par
 // Sector times (F1 style): two timing lines split a course in three. They only time the run: there is still no checkpoint.
 // A line is the far end of a ramp. The two ramps are picked so the three sectors take roughly similar time (speed guessed from the height lost).
 const sectLines = (() => {
+  if (Array.isArray(stageMeta.sectors) && stageMeta.sectors.length === 2 && !stageMeta.park) return stageMeta.sectors.slice(); // a course can name its two line ramps (indices): the guess below assumes speed follows height lost
   let t = 0, d = 0; const at = ramps.map((r, i) => { const e = cumD[i] + r.L; t += (e - d) / Math.min(3500, Math.sqrt(1e6 + 800 * Math.max(0, ramps[0].oy - (r.oy + r.ey) / 2))); d = e; return t; }), all = t + 0.2;
   const pick = (f, from) => { let b = -1; for (let i = from; i < ramps.length - 1; i++) if (!ramps[i].tube && Math.abs(ramps[i].k * ramps[i].L) <= 2.2 && (b < 0 || Math.abs(at[i] / all - f) < Math.abs(at[b] / all - f))) b = i; return b; };
   const a = pick(1 / 3, 0), b = a < 0 ? -1 : pick(2 / 3, a + 1); return stageMeta.park || b < 0 ? [] : [a, b];

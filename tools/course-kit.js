@@ -2,7 +2,7 @@
 // transfer from the steady bot's real flights, places windows and boosters on the flown line, and writes the course file. Used by tools/gen-undertow.js and
 // tools/gen-lanterns.js. The output is an ordinary course: once you hand-edit it in the editor, the editor is the source of truth (do not re-run the generator).
 // Spec piece: { v (target speed at the end), L | turn+R, W, hr, zig, air (flight time before this piece, s), shape: [a0, a1] (extra grade at start / end on top of the solved one),
-//   fix: { gap, drop, g } (not solved), window: { at (fraction of the gap), w, h }, boost: { at, min, R }, hoop: { at, boost, R }, ...any other course key (label, hue, half, surface) }
+//   fix: { gap, drop, g } (not solved), window: { at (fraction of the gap), w, h, f (frame bar thickness: big = a wall with a hole) }, boost: { at, min, R }, hoop: { at, boost, R }, ...any other course key (label, hue, half, surface) }
 const fs = require('fs'), path = require('path');
 const H = require('../verifier/harness.js'), R = require('../verifier/riders.js'), Solver = require('../solver.js'); // the transfer rule and flown-line placement are shared with the editor
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), r2 = v => Math.round(v * 10000) / 10000;
@@ -66,7 +66,7 @@ function place(meta, spec, T) {
     if (!(s.window || s.boost || s.hoop) || !i) return;
     const at = frac => Solver.onLine(F.trace, rm[i - 1], i - 1, frac * T.state[i].gap);
     const miss = k => console.warn('could not place the ' + k + ' before piece ' + (i + 1) + ' (the bot did not get there)');
-    if (s.window) { const q = at(s.window.at ?? 0.5); if (q) T.state[i].windows = [{ ...q, w: s.window.w, h: s.window.h }]; else miss('window'); }
+    if (s.window) { const q = at(s.window.at ?? 0.5); if (q) T.state[i].windows = [{ ...q, w: s.window.w, h: s.window.h, ...(s.window.f ? { f: s.window.f } : {}) }]; else miss('window'); }
     const rings = [];
     if (s.boost) { const q = at(s.boost.at ?? 0.5); if (q) rings.push({ ...q, kind: 'boost', min: s.boost.min, R: s.boost.R || 520 }); else miss('booster'); }
     if (s.hoop) { const q = at(s.hoop.at ?? 0.5); if (q) rings.push({ ...q, s: q.s + (s.hoop.side || 0), y: q.y + (s.hoop.up || 0), kind: 'hoop', boost: s.hoop.boost || 160, R: s.hoop.R || 320 }); else miss('hoop'); }

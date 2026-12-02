@@ -230,3 +230,50 @@ WORLDS.lanterns = function () {
     const up = Math.max(0, Math.min(1, (dayP - 0.8) / 0.2)); v.set(fin.dir[0], -0.12 + 0.24 * up, fin.dir[2]).normalize(); dawn.position.copy(camera.position).addScaledVector(v, 68000); dawnGlow.position.copy(dawn.position); dawn.visible = up > 0; dawn.material.opacity = Math.min(1, up * 2); dawnGlow.material.opacity = 0.5 * up;
   } };
 };
+
+// ================= THE INK: a dark well. The course winds down it in a great spiral; at the bottom a pillar of light stands in a lake of ink, in view from the first second =================
+WORLDS.vortex = function () {
+  const rn = seeded(31337), L = courseLine(), thin = LITE ? 0.5 : 1, uni = [];
+  const pad = new THREE.Vector3(fin.x + fin.dir[0] * fin.cu + fin.right[0] * fin.cv, fin.y, fin.z + fin.dir[2] * fin.cu + fin.right[2] * fin.cv), top = Math.max(...L.pts.map(q => q.y)), lakeY = fin.y - 2600;
+  const far = (x, z) => Math.hypot(x - pad.x, z - pad.z) < 5200; // keep the beacon's shaft open
+  // the lake: one opaque disc far below. Rings run out from the pillar (wobbling, never true circles) and it fades into the haze with distance.
+  const lakeU = { t: { value: 0 }, c: { value: new THREE.Vector2(pad.x, pad.z) }, fog: { value: new THREE.Color() } };
+  const lake = new THREE.Mesh(new THREE.CircleGeometry(100000, 72), new THREE.ShaderMaterial({ uniforms: lakeU, side: THREE.DoubleSide,
+    vertexShader: 'varying vec3 w; void main(){ vec4 q = modelMatrix * vec4(position, 1.0); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }',
+    fragmentShader: 'uniform float t; uniform vec2 c; uniform vec3 fog; varying vec3 w;\n' +
+      'void main(){ vec2 e = w.xz - c; float d = length(e), an = atan(e.y, e.x); float dd = d + 700.0 * sin(an * 3.0 + t * 0.25) + 380.0 * sin(an * 7.0 - t * 0.4 + d * 0.0004);\n' +
+      ' float ring = smoothstep(0.62, 1.0, sin(dd * 0.0009 - t * 0.8)) * (1.0 - smoothstep(3000.0, 46000.0, d)); float core = exp(-d / 5200.0);\n' +
+      ' vec3 col = vec3(0.012, 0.016, 0.05) + vec3(0.22, 0.24, 0.5) * ring * 0.42 + vec3(0.55, 0.58, 0.85) * core * 0.55;\n' +
+      ' float f = smoothstep(26000.0, 84000.0, length(w - cameraPosition)); gl_FragColor = vec4(mix(col, fog, f), 1.0); }' }));
+  lake.rotation.x = -Math.PI / 2; lake.position.set(pad.x, lakeY, pad.z); lake.frustumCulled = false; lake.renderOrder = -5; addObj(lake);
+  { // the pillar: thin, bright, from the lake to above the rim, so it shows over the edge of the first lap
+    const hgt = top + 9000 - lakeY, pg = new THREE.CylinderGeometry(70, 330, hgt, 12, 1, true).translate(0, hgt / 2, 0), pc = new Float32Array(pg.attributes.position.count * 3);
+    for (let i = 0; i < pg.attributes.position.count; i++) { const k = 0.62 + 0.38 * (1 - pg.attributes.position.getY(i) / hgt); pc.set([0.86 * k, 0.9 * k, 1 * k], i * 3); }
+    pg.setAttribute('color', new THREE.BufferAttribute(pc, 3));
+    const pil = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide })); pil.position.set(pad.x, lakeY, pad.z); pil.frustumCulled = false; addObj(pil);
+    const halo = glowSprite(0xaab4ff, 15000, 0.55); halo.position.set(pad.x, fin.y + 700, pad.z);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(3400, 3650, 64), new THREE.MeshBasicMaterial({ color: 0xdfe6ff, fog: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.set(pad.x, fin.y - 450, pad.z); addObj(ring);
+  }
+  { // ink hanging out of the dark above: brush strokes, wide at the root and tapering to a pale tip, swaying; most are deep indigo, a few catch the light
+    const seg = 12, pg = new THREE.PlaneGeometry(1, 1, 1, seg), p = pg.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 0.5; p.setXYZ(i, p.getX(i) * (1 - y * 0.86) * (1 + 0.4 * Math.sin(y * 19)), y, 0); }
+    const geo = shaded(pg, (x, y) => 0.5 + 0.95 * y * y), items = []; let q = null, side = 1, left = 0;
+    for (let k = 0; k < 420 * thin; k++) {
+      if (left <= 0) { q = rn.pick(L.pts); side = rn() < 0.5 ? -1 : 1; left = 1 + (rn() * rn() * 14 | 0); } left--;
+      const c = L.beside(q, side * rn.in(2800, 16000)), x = c[0] + rn.in(-1500, 1500), z = c[1] + rn.in(-1500, 1500), len = rn.in(4000, 26000), y0 = q.y + rn.in(1500, 9000);
+      if (far(x, z) || !L.clear(x, y0 - len / 2, z, 1400, len / 2 + 600, len / 2 + 600)) continue;
+      items.push({ p: [x, y0, z], a: [rn.in(120, 560) * (rn() < 0.1 ? 2.2 : 1), len, rn.in(0, 6.28), rn.in(0, 6.28)], c: rn() < 0.1 ? rn.pick([0x8c9aff, 0xb7a6ff, 0x7ec8f0]) : rn.pick([0x1c2456, 0x2a1f5e, 0x16365c, 0x241a4e, 0x12204a]) });
+    }
+    uni.push(swarm(geo, items, 'float h = v.y; float ca = cos(aArg.w), sa = sin(aArg.w); float wx = v.x * aArg.x; v = vec3(wx * ca, -h * aArg.y, wx * sa); v.x += sin(t * 0.45 + aArg.z + h * 4.0) * 420.0 * h * h; v.z += cos(t * 0.37 + aArg.z * 1.7 + h * 3.0) * 360.0 * h * h;', { fogReach: 1.35 }));
+  }
+  { // brush circles (enso): open rings of pale ink, each tilted its own way, bunched in places and absent in others
+    const geo = shaded(new THREE.TorusGeometry(1, 0.045, 4, 36, Math.PI * 1.7), (x, y) => 0.75 + 0.25 * y), items = [];
+    for (let k = 0, tries = 0; k < 70 * thin && tries < 900; tries++) { const q = rn.pick(L.pts), s = (rn() < 0.5 ? -1 : 1) * rn.in(2600, 13000), c = L.beside(q, s), rad = rn.in(1300, 6200) * (rn() < 0.08 ? 1.5 : 1), y = q.y + rn.in(-4500, 6500);
+      if (far(c[0], c[1]) || !L.clear(c[0], y, c[1], rad * 1.25 + 1200, rad + 1700, rad + 1700)) continue; k++;
+      items.push({ p: [c[0], y, c[1]], a: [rad, rn.in(0, 6.28), rn.in(-1.3, 1.3), rn.in(0.6, 1.4)], c: rn.pick([0xdfe6ff, 0xc9b8ff, 0x9fd0ff, 0xeadcff, 0xb0c4ff]) }); }
+    uni.push(swarm(geo, items, 'v *= vec3(aArg.x, aArg.x, aArg.x * aArg.w); float cr = cos(aArg.z), sr = sin(aArg.z); v.xy = vec2(v.x * cr - v.y * sr, v.x * sr + v.y * cr); float ch = cos(aArg.y), sh = sin(aArg.y); v = vec3(v.x * ch + v.z * sh, v.y, -v.x * sh + v.z * ch);', { fogReach: 1.5 }));
+  }
+  // motes around you: a box of pale specks that wraps with the camera and drifts up past you (the strongest speed cue in the dark)
+  const motes = []; for (let k = 0, n = 700 * thin | 0; k < n; k++) motes.push({ p: [rn.in(0, 9000), rn.in(0, 6000), rn.in(0, 9000)], a: [rn.in(5, 15), 0, 0, 0], c: rn.pick([0xd0d8ff, 0xe8ddff, 0xbfe0ff]) });
+  uni.push(swarm(new THREE.OctahedronGeometry(1, 0), motes, 'vec3 box = vec3(9000.0, 6000.0, 9000.0); w = cameraPosition + mod(aPos - cameraPosition + vec3(0.0, t * 60.0, 0.0), box) - box * 0.5 + vec3(0.0, -500.0, 0.0); v *= aArg.x; al = 0.85;', { transparent: true }));
+  return { update(dt) { feed(uni, dt); lakeU.t.value += dt; lakeU.fog.value.copy(scene.fog.color); } };
+};
