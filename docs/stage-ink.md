@@ -23,3 +23,11 @@ A dark well. The course winds down and inward in one great spiral (about 3 laps,
 - Humans will find the late gates (pieces 11 to 12, where the bots die) and thin ramps (about 490 half-width at the end) much harder than the bots do.
 - The cannon can fire from the pad's side and shoot you 22,000 u back up the well: untested here.
 - Songs and scenery unseen on a phone (speckle: strokes, lake and pillar are opaque, the halo is one additive sprite).
+
+## Round gates, difficulty, performance (2026-12-02, build #225)
+- Gates are round (opal discs, physics collider in index.html, `p.windows` entries with `R`). In order: 5 an off-centre hole, 7 a solid disc to go round, 8 a disc that swings across the lazy line (+-620, 4.7 s; the threading line is always clear), 10 a hole that rises and falls (+-240, 3.9 s; the threading line always fits), 11 the tightest hole.
+- tools/regate.js places each gate from two flights of the steady bot (lazy mid-face line vs a chosen face line) and stores `line` so bots know which line threads it. Bots ride that line perfectly, so the field rates gates easier than humans will.
+- Presets (PRESET env in gen-ink.js): Normal / Hard / Brutal = field 73 / 57 / 38 % (was 83 % before the gates), steady bot 121 to 124 s. Hard and Brutal shrink holes (x0.86 / x0.74), gaps and swing further, and the second half's ramps end 20 / 28 % thinner (Normal 10 %).
+- Found while regenerating: on a stacked spiral, falling off piece 5 dropped straight into the finish-pad column (a 30 s finish). The pad now only counts from the last three ramps.
+- Performance on a desktop GPU: 130 fps, max frame gap 9 ms, 1.1 ms CPU per frame during a run. Each visible ghost snail costs about 28 draw calls (22 -> 79 with two in view): the main phone risk. Fixed for load: ghost data fetched in the background (was a blocking request), unused Reflector script removed, snail shaders compiled at load instead of at the first sector line.
+

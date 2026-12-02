@@ -18,6 +18,34 @@ function buildWalls() {
   im.frustumCulled = false; addObj(im);
   const ink = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(lines, 3)), new THREE.LineBasicMaterial({ color: 0x1b1740, fog: false })); ink.frustumCulled = false; addObj(ink);
 }
+// ---------- round gates (solid: discs in the sim, maybe with a hole, maybe swinging). Opal: an opaque mother-of-pearl whose colours roll with the view angle and slowly over time, with an ink rim.
+// Nothing in the scenery uses this look, so a solid thing always reads as solid. Swinging gates follow the sim clock (simTick), so what you see is what you hit.
+let gateObjs = [], gateMat = null;
+function buildGates() {
+  gateObjs = [];
+  gateMat = new THREE.ShaderMaterial({ uniforms: { time: { value: 0 } }, fog: false,
+    vertexShader: 'varying vec3 vW; varying vec3 vN; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: 'uniform float time; varying vec3 vW; varying vec3 vN; void main() { vec3 V = normalize(cameraPosition - vW); float f = 1.0 - abs(dot(normalize(vN), V));' +
+      ' float t = dot(vW, vec3(0.00031, 0.00043, 0.00023)) + 0.09 * sin(dot(vW, vec3(0.0021, 0.0013, 0.0017)) + time * 0.7) + f * 0.6 + time * 0.04;' +
+      ' vec3 c = 0.76 + 0.22 * cos(6.2832 * (t + vec3(0.0, 0.31, 0.62)));' + /* pearl: cyan, rose, violet, gold, never one flat hue */
+      ' c = mix(c, vec3(1.0, 0.97, 1.0), 0.18 * pow(1.0 - f, 4.0)) * (0.82 + 0.18 * (1.0 - f));' +
+      ' gl_FragColor = vec4(c, 1.0); }' });
+  const lineMat = new THREE.LineBasicMaterial({ color: 0x1b1740, fog: false }), m = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3();
+  for (const b of gates) {
+    const sh = new THREE.Shape(); sh.absarc(0, 0, b.R, 0, Math.PI * 2, false);
+    if (b.r) { const h = new THREE.Path(); h.absarc(b.hu, b.hv, b.r, 0, Math.PI * 2, true); sh.holes.push(h); }
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: b.T, bevelEnabled: false, curveSegments: b.R > 1500 ? 56 : 40 }); geo.translate(0, 0, -b.T / 2);
+    const mesh = new THREE.Mesh(geo, gateMat); mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), lineMat));
+    X.set(b.rx, 0, b.rz); Z.set(-b.dx, 0, -b.dz); m.makeBasis(X, Y, Z); mesh.quaternion.setFromRotationMatrix(m); mesh.position.set(b.x, b.y, b.z);
+    mesh.frustumCulled = false; addObj(mesh); gateObjs.push({ mesh, b });
+  }
+}
+function updateGates() {
+  if (!gateObjs.length) return;
+  gateMat.uniforms.time.value = performance.now() / 1000;
+  const t = (simTick + (typeof acc === 'number' ? acc / P.dt : 0)) * P.dt; // the sim clock, between ticks
+  for (const { mesh, b } of gateObjs) { if (!b.ma) continue; const o = b.ma * Math.sin(b.mw * t + b.mph); mesh.position.set(b.x + (b.my ? 0 : o * b.rx), b.y + (b.my ? o : 0), b.z + (b.my ? 0 : o * b.rz)); }
+}
 // ---------- landing lights (stage meta `guide`: a colour): lamps along the base of the face you are meant to ride, packed where you touch down, sparse and uneven after that ----------
 function buildGuide() {
   const pos = []; let sd = 8123; const rn = () => (sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296;

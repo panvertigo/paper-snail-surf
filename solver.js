@@ -32,7 +32,7 @@
       if (x && v > 3000 && pieces[i + 1] && !(pieces[i + 1].gap > 4000) && x.vy > 250) add(i, 'warn', 'you leave this block climbing fast: a ski jump over the next one');
       if (x && Math.hypot(r.ex - x.x, r.ez - x.z) > Math.max(2200, 0.3 * r.L)) add(i, 'warn', 'the rider comes off well before the end: the grade falls away');
       const px = exit[i - 1]; if (px && pieces[i].gap > 0) { const t = pieces[i].gap / Math.max(600, Math.hypot(px.vx, px.vz)); if (t > 0.9 && !(pieces[i].gap > 5000)) add(i, 'warn', 'long transfer (' + t.toFixed(1) + ' s in the air): needs air control'); }
-      for (const w of p.windows || []) if ((w.w || 700) < 480 || (w.h || 600) < 440) add(i, 'warn', 'window smaller than 480 x 440: very hard to thread at speed');
+      for (const w of p.windows || []) { if (w.R) { if (w.r && w.r < 230) add(i, 'warn', 'gate hole under 230 radius: very hard to thread at speed'); } else if ((w.w || 700) < 480 || (w.h || 600) < 440) add(i, 'warn', 'window smaller than 480 x 440: very hard to thread at speed'); }
       if (e.t < 15 && (r.W < 520 || p.windows)) add(i, 'note', 'a hard block inside the first 15 s: with no checkpoints the opening is replayed most, keep it kind');
     }
     for (let i = 2; i < n; i++) { const L = k => pieces[k].L; if (L(i) && L(i - 1) && L(i - 2) && Math.max(L(i), L(i - 1), L(i - 2)) / Math.min(L(i), L(i - 1), L(i - 2)) < 1.08) { add(i, 'note', 'three ramps of nearly the same length in a row: vary them'); i += 2; } }

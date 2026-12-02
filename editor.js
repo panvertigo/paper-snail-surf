@@ -20,6 +20,9 @@
   // things you fly through, placed from the end of the block before: d ahead, s to the right, y above
   const F_AT = [['d', 'Ahead', -500, 40000, 50], ['s', 'Right', -4000, 4000, 20], ['y', 'Height', -20000, 4000, 20]];
   const F_WIN = [...F_AT, ['w', 'Hole width', 300, 2000, 20], ['h', 'Hole height', 300, 2000, 20]];
+  // round gates: a solid disc (radius R, centre cx / cy from the point) with an optional hole (radius r, centre hx / hy from the point; r 0 = no hole, go round it)
+  const F_GATE = [...F_AT, ['R', 'Disc radius', 200, 6000, 20], ['r', 'Hole radius (0 = none)', 0, 3000, 10], ['hx', 'Hole right', -3000, 3000, 10, 'Off the line = riders must set up their exit'], ['hy', 'Hole up', -3000, 3000, 10, 'On a face, further out also means lower'], ['cx', 'Disc right', -6000, 6000, 10], ['cy', 'Disc up', -6000, 6000, 10]];
+  const F_SWING = [['a', 'Swing distance', 0, 4000, 20], ['p', 'Swing period (s)', 1, 30, 0.1], ['ph', 'Swing phase (0 to 1)', 0, 1, 0.05, 'Timed from the run start']];
   const F_HOOP = [...F_AT, ['R', 'Radius', 100, 900, 10], ['boost', 'Boost', 0, 500, 10]], F_BOOST = [...F_AT, ['R', 'Radius', 100, 900, 10], ['min', 'Raise speed to', 0, 9000, 100]];
 
   let stage, sel = 0, multi = new Set([0]), clip = null, hist = [], histI = -1, version = 0, savedJ = null, fresh = false;
@@ -359,7 +362,8 @@ return { P, ramps, fin, pos, vel, cmd, step, spawnOn, local, ridgeAt, rightOf, r
   function addThing(kind) {
     if (flown && flown.v !== version) { setStatus('The bot is still flying the latest change: try again in a moment.'); return; }
     const i = sel, p = stage.pieces[i], q = onFlown(flown, i, 0.55); if (!q) { setStatus(i < 1 ? 'Select a block after the first: things go in the flight before it.' : 'The bot never gets to that flight yet. Fix the course up to here first.'); return; }
-    if (kind === 'window') (p.windows = p.windows || []).push(Object.assign(q, { w: 700, h: 640 }));
+    if (kind === 'window') (p.windows = p.windows || []).push(Object.assign(q, { R: 760, r: 320, hx: 0, hy: 0 }));
+    else if (kind === 'disc') (p.windows = p.windows || []).push(Object.assign(q, { R: 520, r: 0, cx: 640 }));
     else (p.rings = p.rings || []).push(Object.assign(q, kind === 'boost' ? { kind, R: 520, min: Math.round(Math.hypot(flown.exit[i - 1].vx, flown.exit[i - 1].vz) * 0.95 / 100) * 100 } : { kind, R: 320, boost: 180 }));
     change(); renderInspector(); setStatus('Placed on the line the bot flies. Move it off that line to make riders earn it.');
   }
@@ -487,10 +491,13 @@ return { P, ramps, fin, pos, vel, cmd, step, spawnOn, local, ridgeAt, rightOf, r
       const b = document.createElement('button'); b.textContent = 'Solve slope'; b.onclick = () => solveSpeed(sel, Math.max(800, Math.min(8000, +n.value || 3000))); row.append(n, b); box.appendChild(row); }
     if (sel > 0) { // things in the flight before this block
       const head = document.createElement('h3'); head.textContent = 'In the flight before this block'; box.appendChild(head);
-      const adds = document.createElement('div'); for (const [t, kd] of [['+ Window', 'window'], ['+ Booster', 'boost'], ['+ Hoop', 'hoop']]) { const b = document.createElement('button'); b.textContent = t; b.onclick = () => addThing(kd); adds.appendChild(b); } box.appendChild(adds);
-      const things = [...(p.windows || []).map(o => ({ o, key: 'windows', name: 'Window', f: F_WIN })), ...(p.rings || []).map(o => ({ o, key: 'rings', name: o.kind === 'boost' ? 'Booster' : o.kind === 'portal' ? 'Portal' : 'Hoop', f: o.kind === 'boost' ? F_BOOST : F_HOOP }))].filter(t => !t.o.at);
+      const adds = document.createElement('div'); for (const [t, kd] of [['+ Round gate', 'window'], ['+ Disc', 'disc'], ['+ Booster', 'boost'], ['+ Hoop', 'hoop']]) { const b = document.createElement('button'); b.textContent = t; b.onclick = () => addThing(kd); adds.appendChild(b); } box.appendChild(adds);
+      const things = [...(p.windows || []).map(o => ({ o, key: 'windows', name: o.R ? (o.r ? 'Round gate' : 'Disc') : 'Window', f: o.R ? F_GATE : F_WIN })), ...(p.rings || []).map(o => ({ o, key: 'rings', name: o.kind === 'boost' ? 'Booster' : o.kind === 'portal' ? 'Portal' : 'Hoop', f: o.kind === 'boost' ? F_BOOST : F_HOOP }))].filter(t => !t.o.at);
       for (const t of things) { const d = document.createElement('div'); d.className = 'ring'; d.innerHTML = '<b>' + t.name + '</b> '; const mv = document.createElement('button'); mv.textContent = 'Onto the flown line'; mv.onclick = () => { const q = flown && Solver.onLine(flown.trace, flown.ramps[sel - 1], sel - 1, t.o.d || 0); if (q) { t.o.s = q.s; t.o.y = q.y; ch(); renderInspector(); } else setStatus('The bot does not fly that far yet.'); };
-        const rm = document.createElement('button'); rm.textContent = 'Remove'; rm.className = 'danger'; rm.onclick = () => { p[t.key].splice(p[t.key].indexOf(t.o), 1); if (!p[t.key].length) delete p[t.key]; ch(); renderInspector(); }; d.append(mv, rm); t.f.forEach(sp => numField(d, t.o, sp, ch)); box.appendChild(d); }
+        const rm = document.createElement('button'); rm.textContent = 'Remove'; rm.className = 'danger'; rm.onclick = () => { p[t.key].splice(p[t.key].indexOf(t.o), 1); if (!p[t.key].length) delete p[t.key]; ch(); renderInspector(); }; d.append(mv, rm); t.f.forEach(sp => numField(d, t.o, sp, ch));
+        if (t.o.R) { const sw = document.createElement('button'); sw.textContent = t.o.mv ? 'Stop swinging' : 'Make it swing'; sw.onclick = () => { if (t.o.mv) delete t.o.mv; else t.o.mv = { a: 600, p: 4.5, ph: 0, ax: 'x' }; ch(); renderInspector(); }; d.appendChild(sw);
+          if (t.o.mv) { const ax = document.createElement('button'); ax.textContent = t.o.mv.ax === 'y' ? 'Swings up and down' : 'Swings sideways'; ax.onclick = () => { t.o.mv.ax = t.o.mv.ax === 'y' ? 'x' : 'y'; ch(); renderInspector(); }; d.appendChild(ax); F_SWING.forEach(sp => numField(d, t.o.mv, sp, ch)); } }
+        box.appendChild(d); }
     }
     if (k !== 'loop' && k !== 'swirl') { // free-form structure: placement anywhere, explicit face side, curves that bend away from the face, stages
       const f = document.createElement('details'); f.innerHTML = '<summary style="cursor:pointer;color:#8fa2d6;font-size:12px;margin:6px 0">Free placement</summary>';

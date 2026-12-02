@@ -1,7 +1,7 @@
 // The simulated player used by sim.js and the golden-replay recorder. mk() returns a fresh sim (see harness.js).
 module.exports=function(mk){
 const wrap=a=>((a+Math.PI*3)%(Math.PI*2))-Math.PI;
-function trial(aa,{hold=10,maxTurn=3,lift=0,seed=1,tmax=300,rec=null,onTick=null,init=null}={}){
+function trial(aa,{hold=10,maxTurn=3,lift=0,seed=1,tmax=300,rec=null,onTick=null,init=null,face=null}={}){
   const G=mk(); const {P,ramps,fin,pos,vel,SLOPE,local,ridgeAt,rightOf}=G; P.airaccel=aa; G.spawnOn(0); if(init) init(G);
   let rnd=seed; const rand=()=>(rnd=(rnd*16807)%2147483647)/2147483647;
   let t=0, plan={s:0}, vmax=0, speedSum=0, n=0;
@@ -17,12 +17,20 @@ function trial(aa,{hold=10,maxTurn=3,lift=0,seed=1,tmax=300,rec=null,onTick=null
       const yv=Math.atan2(-vel.x,-vel.z);
       if(G.inTube()){plan={on:null,s:0};} else if(cur>=0){
         const r=ramps[cur];const sd=Math.sign(Lc.v)||1,sv=Math.abs(Lc.v);
-        plan={on:true, yd:Lc.h+sd*Math.max(-0.15,Math.min(0.15,0.6*(sv-0.5*r.W)/r.W))};
+        let tv=0.5*r.W; // where on the face to ride: mid-face, unless told (face: { i, f }) or a round gate just past this ramp says which line threads it (its `ln`, set by tools/regate.js)
+        if(face&&cur===face.i) tv=face.f*r.W;
+        else if(G.gates) for(const q of G.gates) if(q.piece===cur+1&&q.ln!==undefined){ tv=q.ln*r.W; break; }
+        plan={on:true, yd:Lc.h+sd*Math.max(-0.15,Math.min(0.15,0.6*(sv-tv)/r.W))};
       } else {
         let tgt;
         const nr=ramps[lt+1];
         if(nr){ const v=(pos.x-nr.sx)*nr.r0[0]+(pos.z-nr.sz)*nr.r0[2]; const sd=Math.sign(v)||1; const c=ridgeAt(nr,200), rt=rightOf(nr.h0+nr.k*200); tgt=[c[0]+rt[0]*sd*0.5*nr.W, c[1]+rt[2]*sd*0.5*nr.W]; }
         else tgt=[fin.x+fin.dir[0]*1500,fin.z+fin.dir[2]*1500];
+        // round gates in the next 2 s of flight: aim sideways for the hole (where it will be when we get there), or round the side of a solid disc nearer our line
+        if(G.gates) for(const q of G.gates){ const ax=pos.x-q.x, az=pos.z-q.z, n=ax*q.dx+az*q.dz, va=vel.x*q.dx+vel.z*q.dz; if(n>=0||va<300||q.ln!==undefined) continue; /* gates placed by regate are threaded by the ride line alone */ const ta=-n/va; if(ta>2) continue;
+          const tt=(G.simT()*P.dt+ta), o=q.ma?q.ma*Math.sin(q.mw*tt+q.mph):0, ox=q.my?0:o, u=ax*q.rx+az*q.rz+vel.x*q.rx*ta+vel.z*q.rz*ta-ox, vy=pos.y+vel.y*ta-400*ta*ta-q.y-(q.my?o:0);
+          let tu=null; if(q.r) tu=q.hu+ox; else if(Math.abs(u)<q.R+90&&Math.abs(vy)<q.R+90) tu=ox+(u>=0?1:-1)*(q.R+160); if(tu===null) continue;
+          tgt=[q.x+q.rx*tu, q.z+q.rz*tu]; break; }
         const rx=Math.cos(yv), rz=-Math.sin(yv); const latE=(tgt[0]-pos.x)*rx+(tgt[1]-pos.z)*rz;
         plan={on:false, s:Math.abs(latE)<12?0:Math.sign(latE), yd:yv};
       }

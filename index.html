@@ -57,12 +57,13 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #224 2026-12-02 12:50</div>
+<div id="build">build #225 2026-12-02 13:12</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
   <label>Level</label>
   <div class="row" id="lvl"><button data-f="intro">Intro<br>the Transit</button><button data-f="undertow">Undertow<br>the deep</button><button data-f="lanterns">Lantern<br>rise</button><button data-f="ink">Ink<br>the well</button><button data-l="5">Grand<br>descent</button></div>
+  <div class="row" id="diff" hidden><button data-f="ink">Normal</button><button data-f="ink-hard">Hard</button><button data-f="ink-brutal">Brutal</button></div>
   <label>More courses (shared and saved)</label>
   <select id="courses" style="width:100%;padding:6px;border-radius:8px;background:#ffffff22;color:#fff;border:0"><option value="">Choose a course...</option></select>
   <label>Music <span id="musv"></span></label>
@@ -98,12 +99,11 @@ canvas{display:block;touch-action:none}
 <div id="msg"></div>
 <div id="flash"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Reflector.js"></script>
 <script src="music.js?v=75"></script>
 <script src="racers.js"></script>
 <script src="courses.js?v=4"></script>
-<script src="solver.js?v=1"></script>
-<script src="worlds.js?v=4"></script>
+<script src="solver.js?v=2"></script>
+<script src="worlds.js?v=5"></script>
 <script>
 try { globalThis.SURF_LEVEL = globalThis.SURF_LEVEL || +((location.hash.match(/^#level-(\d)$/) || [])[1]) || +localStorage.getItem('surf_level') || 1; } catch (e) { globalThis.SURF_LEVEL = globalThis.SURF_LEVEL || 1; }
 class V { constructor() { this.x = this.y = this.z = 0; } set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; } }
@@ -274,7 +274,7 @@ function face(r, sd, y, L) { // signed distance to face sd (+1 right, -1 left) a
   const f = sd * L.v / r.W + (y - r.oy - zOf(r, L.u)) / r.H - 1;
   FACE.d = f / len; FACE.n = [gx / len, gy / len, gz / len]; return FACE;
 }
-const ramps = [], rings = [], walls = [], zones = [];
+const ramps = [], rings = [], walls = [], zones = [], gates = []; // gates: round solid discs, maybe with a hole, maybe moving (p.windows with R)
 let fin, stageMeta = {}, floorY = 0;
 const STAGE_META = {
   1: { music: 'salt', pull: 0.3, fall: 0.5, riskRings: [ // risk hoops: small, worth +200 (+50% dead centre); sit outside and inside the safe line, so you pick them by where you leave the ramp
@@ -453,7 +453,7 @@ const EDGE = 40, RAMP_CAP = 3000; // extra downhill pull on ramps (stage meta `p
 const PK = { r0: 3000, Rq: 3000, s1: 2898, H1: 2224, deckEnd: 7400, kick: 1500, boost: 0.6, vcap: 2500, dk: 0.15 };
 // buildCourse(S, meta): S = array of pieces, or { name, scenery, theme0, pieces }. Rebuilds ramps / rings / walls / fin (the editor calls it again).
 function buildCourse(S, meta) {
-  ramps.length = 0; rings.length = 0;
+  ramps.length = 0; rings.length = 0; gates.length = 0;
   const framed = []; // window frames (p.windows), added to the solid walls below
   const STAGE = Array.isArray(S) ? S : S.pieces; stageMeta = Array.isArray(S) ? (meta || {}) : S;
   const FIN_DROP = 800, FIN_GAP = 700;           // leap of faith onto a pad far below
@@ -486,6 +486,11 @@ function buildCourse(S, meta) {
     ramps[ramps.length - 1].hue = hue; if (p.half && !p.loop) ramps[ramps.length - 1].half = side; if (p.stage) ramps[ramps.length - 1].stage = true; if (p.aux) ramps[ramps.length - 1].aux = true; if (p.exit) ramps[ramps.length - 1].exit = true; // stage: first piece of a stage (a checkpoint); exit: flying off its far end teleports you to the next stage // half: single-sided ramp, only the face you ride exists (the other side is open air)
     // windows: a solid square frame in the flight before this piece, with a w x h hole you must fly through (d, s, y like rings: from the previous piece's end; s blank = where the rider flies). f: frame bar thickness
     if (p.windows && prevEnd) for (const q of p.windows) {
+      if (q.R) { /* round gate: a solid disc of radius R facing the flight, centre (cx, cy) from the flown point (d, s, y); hole of radius r centred (hx, hy) from that point (r 0 = no hole: go round it); T thickness; mv { a amplitude, p period s, ph phase 0..1, ax 'x' sideways or 'y' up }: the whole disc swings, timed from the run start */
+        const dir = dirOf(prevEnd.h1), right = rightOf(prevEnd.h1), s = q.s ?? prevEnd.side * 0.5 * prevEnd.W, lx = prevEnd.ex + dir[0] * q.d + right[0] * s, ly = prevEnd.ey + (q.y || 0), lz = prevEnd.ez + dir[2] * q.d + right[2] * s, cx = q.cx || 0, cy = q.cy || 0, mv = q.mv;
+        gates.push({ x: lx + right[0] * cx, y: ly + cy, z: lz + right[2] * cx, dx: dir[0], dz: dir[2], rx: right[0], rz: right[2], R: q.R, r: q.r || 0, hu: (q.hx || 0) - cx, hv: (q.hy || 0) - cy, T: q.T || 300, ma: mv ? mv.a : 0, mw: mv ? 2 * DPI / mv.p : 0, mph: mv ? 2 * DPI * (mv.ph || 0) : 0, my: mv && mv.ax === 'y' ? 1 : 0, piece: i, ln: q.line }); /* line: the face fraction that threads it (a hint for the bots, not physics) */
+        continue;
+      }
       const dir = dirOf(prevEnd.h1), right = rightOf(prevEnd.h1), s = q.s ?? prevEnd.side * 0.5 * prevEnd.W, w = q.w || 700, hh = q.h || 600, f = q.f || 260, deg = prevEnd.h1 * 180 / Math.PI;
       const cx = prevEnd.ex + dir[0] * q.d + right[0] * s, cy = prevEnd.ey + (q.y || 0), cz = prevEnd.ez + dir[2] * q.d + right[2] * s;
       for (const [ox, oy, bw, bh] of [[-(w + f) / 2, 0, f, hh + 2 * f], [(w + f) / 2, 0, f, hh + 2 * f], [0, (hh + f) / 2, w, f], [0, -(hh + f) / 2, w, f]]) framed.push({ x: cx + right[0] * ox, y: cy + oy, z: cz + right[2] * ox, w: bw, h: bh, d: 400, r: deg, frame: true });
@@ -532,6 +537,7 @@ let stuckTicks = 0, contactN = null, contactTube = false, contactTicks = 0, last
 let yaw = 0, touchStrafe = 0, keyStrafe = 0;
 const cmd = { turn: 0, touch: 0, key: 0, pitch: 0, boost: 0 }; // boost: 1 = double tap this tick (consumed in step) // pitch: -1..1 lean (nose up positive), held like touch / key; replays that predate it read as 0
 // Rocket: a double tap lights it. Thrust along your velocity, shaped u^2(1-u) over rocketTicks (slow start, builds fast, fades); rocketPeak = peak accel (u/s^2); total gain about rocketPeak * 1.97 u/s. One use per rocketCD ticks = 20 s (counted from the trigger).
+let simTick = 0; // ticks since the last spawn (moving gates are timed by it)
 const rocket = { t: -1, cd: 0 }; // t: tick into the burn (-1 = off), cd: ticks until it can be lit again
 const PITCH_G = 0.35; // full lean = a sideways pull worth this fraction of gravity
 let gateN = 0; // route gates passed in this stage (a stage's exit only counts once all of them are passed, in order)
@@ -543,7 +549,7 @@ function spawnAtDst(k) { // a destination: { x, y, z, h (heading deg), v (forwar
   for (const g of rings) { g.hit = false; g.cool = 0; }
 }
 function spawnOn(i) { // ridge top of ramp i, a hair onto the face you'll ride
-  rocket.t = -1;
+  rocket.t = -1; simTick = 0;
   if (stageMeta.dsts) { if (i === 0) curDst = stageMeta.dst0 || 0; spawnAtDst(curDst); return; } // destination maps: spawnOn(0) restarts at the first destination
   if (stageMeta.park) { // park: start on the wall just under the lip and slide down it
     const x = 0, z = 5650, n = parkNormal(x, z);
@@ -665,6 +671,7 @@ function aboveRampAhead() {
   return false;
 }
 function step() {
+  simTick++;
   yaw += cmd.turn; cmd.turn = 0; touchStrafe = cmd.touch; keyStrafe = cmd.key;
   if (cmd.boost) { cmd.boost = 0; if (rocket.cd <= 0 && rocket.t < 0) { rocket.t = 0; rocket.cd = P.rocketCD; } }
   if (rocket.cd > 0) rocket.cd--;
@@ -755,6 +762,20 @@ function step() {
     pos.x += nx * push; pos.y += ny * push; pos.z += nz * push;
     const bn = vel.x * nx + vel.y * ny + vel.z * nz; if (bn < 0) { vel.x -= nx * bn; vel.y -= ny * bn; vel.z -= nz * bn; }
   }
+  for (const b of gates) { // round gates: the closest point of the disc (minus its hole) to the ball; push out and lose the speed into it, like walls
+    const o = b.ma ? b.ma * dsin(b.mw * simTick * P.dt + b.mph) : 0, dx = pos.x - b.x - (b.my ? 0 : o * b.rx), dy = pos.y - b.y - (b.my ? o : 0), dz = pos.z - b.z - (b.my ? 0 : o * b.rz), ht = b.T / 2;
+    const n = dx * b.dx + dz * b.dz; if (n > ht + P.r || n < -ht - P.r) continue;
+    const u = dx * b.rx + dz * b.rz, v = dy, ro = Math.sqrt(u * u + v * v); if (ro > b.R + P.r) continue;
+    const hu = u - b.hu, hv = v - b.hv, dh = b.r ? Math.sqrt(hu * hu + hv * hv) : 1e9; if (dh < b.r - P.r) continue;
+    let qu = u, qv = v; const qn = Math.max(-ht, Math.min(ht, n));
+    if (dh < b.r) { const k = b.r / (dh || 1e-9); qu = b.hu + hu * k; qv = b.hv + hv * k; } else if (ro > b.R) { const k = b.R / ro; qu = u * k; qv = v * k; }
+    let eu = u - qu, ev = v - qv, en = n - qn, push; const dd = Math.sqrt(eu * eu + ev * ev + en * en);
+    if (dd > 1e-6) { if (dd >= P.r) continue; eu /= dd; ev /= dd; en /= dd; push = P.r - dd; }
+    else { const pf = ht - Math.abs(n), po = b.R - ro, ph = dh - b.r; eu = ev = en = 0; if (pf <= po && pf <= ph) { en = Math.sign(n) || 1; push = pf + P.r; } else if (po <= ph) { eu = u / (ro || 1); ev = v / (ro || 1); push = po + P.r; } else { eu = -hu / (dh || 1); ev = -hv / (dh || 1); push = ph + P.r; } }
+    const nx = b.rx * eu + b.dx * en, nz = b.rz * eu + b.dz * en, ny = ev;
+    pos.x += nx * push; pos.y += ny * push; pos.z += nz * push;
+    const bn = vel.x * nx + vel.y * ny + vel.z * nz; if (bn < 0) { vel.x -= nx * bn; vel.y -= ny * bn; vel.z -= nz * bn; }
+  }
   if (stageMeta.park) parkContact();
   if (stageMeta.pushes) for (const q of stageMeta.pushes) { const b = q.b; if (pos.x < b[0] || pos.x > b[3] || pos.y < b[1] || pos.y > b[4] || pos.z < b[2] || pos.z > b[5]) continue; // boosters (Source trigger_push): inside, your speed along the push is raised to its speed
     const d = q.d, a = vel.x * d[0] + vel.y * d[1] + vel.z * d[2]; if (a < q.v) { const k = q.v - a; vel.x += d[0] * k; vel.y += d[1] * k; vel.z += d[2] * k; } }
@@ -765,7 +786,7 @@ function step() {
     if (q.go === 'fail') { fail(); return; } if (q.go === 'finish') { finish(); return; } if (q.go === 'next') { const j = (rL.stEnd ?? lastTouched) + 1; if (j < ramps.length) { spawnOn(j); return; } finish(); return; } }
   if (rL.exit) { const L = local(rL, pos.x, pos.z); if (L.u > rL.L + 20) { const j = (rL.stEnd ?? lastTouched) + 1; if (j < ramps.length) { spawnOn(j); return; } finish(); return; } } // exit: off the far end of a stage's last ramp = teleport to the next stage (or the finish)
   let overPad = false;
-  { // finish pad
+  if (lastTouched >= ramps.length - 3) { // finish pad: only from the last three ramps (on a stacked course, dropping down the middle onto the pad is a fall, not a finish)
     const dx = pos.x - fin.x, dz = pos.z - fin.z;
     const u = dx * fin.dir[0] + dz * fin.dir[2], v = dx * fin.right[0] + dz * fin.right[2];
     overPad = u > fin.u0 - 60 && u < fin.u1 && Math.abs(v) < fin.half && pos.y > fin.y - 150;
@@ -1600,7 +1621,7 @@ function buildScene() { // (re)builds every course-dependent mesh from ramps / r
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: (Q.get('mside') === 'b') ? THREE.BackSide : THREE.FrontSide })); m.frustumCulled = false; addObj(m);
     if (stageMeta.gates) for (const q of stageMeta.gates) { const b = q.b, bx = new THREE.BoxGeometry(b[3] - b[0], b[4] - b[1], b[5] - b[2]), e = new THREE.LineSegments(new THREE.EdgesGeometry(bx), new THREE.LineBasicMaterial({ color: 0x8be0b0 })); e.position.set((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2); addObj(e); } // route gates: outlines
   }
-  if (walls.length) buildWalls();
+  if (walls.length) buildWalls(); if (gates.length) buildGates();
   if (stageMeta.guide && ramps.length) buildGuide();
   { // all ramps in one mesh; color shifts by section so progress reads at a glance
     const T = 256, pos = [], uv = [], col = [], cpos = [], ccol = [];
@@ -1852,10 +1873,16 @@ if ((typeof LEVEL === 'number' || LEVEL === 'custom') && !/^#edit/.test(location
     o.s = gs; o.n = gs.length / 6; o.ghost = true; npcs.racers.push(o); } } catch (e) {}
 }
 // Other snails on file courses: recorded bots (tools/make-field.js). Each run deals a few of them to every sector, at random; they leave the line beside you and play in step from there, so they stay near and drift ahead or behind by their own pace.
-if (LEVEL === 'custom' && /^f_/.test(globalThis.SURF_COURSE || '') && !stageMeta.park && !/^#edit/.test(location.hash)) { try {
-  const x = new XMLHttpRequest(); x.open('GET', 'levels/' + encodeURIComponent(SURF_COURSE.slice(2)) + '.field.json?v=' + Date.now(), false); x.send();
-  if (x.status === 200) { const F = JSON.parse(x.responseText); if (F.length > 1) for (const r of F) { const o = makeNpc(r.c, 1.25); o.g.traverse(m => { const ms = m.material ? [].concat(m.material) : []; ms.forEach(q => { q.transparent = true; q.opacity = 0.8; }); }); o.s = r.s; o.n = r.s.length / 6; o.field = true; o.secs = []; o.vis = 0; npcs.racers.push(o); } }
-} catch (e) {} }
+function warmNpcs() { // compile the snails' shaders now, while loading, not the first time one fades in at a sector line (a visible hitch on phones)
+  try { const hid = npcs.racers.filter(o => !o.g.visible); hid.forEach(o => o.g.visible = true); renderer.compile(scene, camera); hid.forEach(o => o.g.visible = false); } catch (e) {}
+}
+if (LEVEL === 'custom' && /^f_/.test(globalThis.SURF_COURSE || '') && !stageMeta.park && !/^#edit/.test(location.hash)) // fetched in the background: about 200 KB, never blocks the load
+  fetch('levels/' + encodeURIComponent(SURF_COURSE.slice(2)) + '.field.json?v=' + (document.getElementById('build') || {}).textContent).then(r => r.ok ? r.json() : null).then(F => {
+    if (!F || F.length < 2) return;
+    for (const r of F) { const o = makeNpc(r.c, 1.25); o.g.traverse(m => { const ms = m.material ? [].concat(m.material) : []; ms.forEach(q => { q.transparent = true; q.opacity = 0.8; }); }); o.s = r.s; o.n = r.s.length / 6; o.field = true; o.secs = []; o.vis = 0; npcs.racers.push(o); }
+    fieldDeal(); warmNpcs();
+  }).catch(() => {});
+setTimeout(warmNpcs, 0);
 function fieldDeal() { // 1 to 3 snails per sector, any of them, never the same count twice by design
   const F = npcs.racers.filter(o => o.field); for (const o of F) { o.secs = []; o.map = undefined; o.vis = 0; } if (F.length < 2) return;
   for (let s = 0; s < 3; s++) F.slice().sort(() => Math.random() - 0.5).slice(0, 1 + Math.floor(Math.random() * Math.min(3, F.length))).forEach(o => o.secs.push(s));
@@ -2602,9 +2629,10 @@ function syncSettings() {
   $('mus').value = Math.round(musicVol * 100); $('musv').textContent = Math.round(musicVol * 100) + '%';
   $('sfx').value = Math.round(sfxVol * 100); $('sfxv').textContent = Math.round(sfxVol * 100) + '%';
 }
-document.querySelectorAll('#lvl button').forEach(b => { const f = b.dataset.f; b.classList.toggle('on', f ? globalThis.SURF_COURSE === 'f_' + f : +b.dataset.l === LEVEL && !globalThis.SURF_COURSE); });
+document.querySelectorAll('#lvl button').forEach(b => { const f = b.dataset.f, c = globalThis.SURF_COURSE || ''; b.classList.toggle('on', f ? c === 'f_' + f || c.startsWith('f_' + f + '-') : +b.dataset.l === LEVEL && !c); });
+{ const c = globalThis.SURF_COURSE || ''; $('diff').hidden = !/^f_ink(-|$)/.test(c); document.querySelectorAll('#diff button').forEach(b => b.classList.toggle('on', c === 'f_' + b.dataset.f)); } // difficulty: the Ink comes in three files, each with its own times and ghosts
 // one listener for the whole level row (so a tap anywhere on a button, including its text, works), with feedback on screen
-$('lvl').addEventListener('click', e => {
+for (const id of ['lvl', 'diff']) $(id).addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
   const f = b.dataset.f, name = b.textContent.replace(/\s+/g, ' ').trim();
   try {
@@ -2837,7 +2865,7 @@ function frame(now) {
   }
   fovKick += (Math.max(0, Math.min(1, (speed - 500) / 2500)) * 24 - fovKick) * (1 - Math.exp(-dt * 3)); // FOV widens with speed
   { gS += (gOf(speed) * fxAmt - gS) * (1 - Math.exp(-dt * 1.2)); camera.fov = baseFov + fovOff + (intro.on ? intro.fov * intro.k : 0) + fovKick + warpK * 13 + gS * 9; } camera.updateProjectionMatrix(); // warpK: the extra zoom-out at top speed. No roll, shake or wobble from the g-force look: the view stays steady
-  try { updateMains(dt); updateInk(); } catch (e) { mains = null; console.error('updateMains', e); } updateFlow(dt); drawFlow(); updateNpcs(now); updateBeams(dt); if (FXPART) { updateBirds(now, speed, dt); updateDrops(speed); updateSpecks(speed, dt); updateStreaks(speed); updateContrails(speed, dt); updateFire(dt); updateSkid(dt); } updateWarp(speed, now); musicAhead(); tickTheme(dt); updateSky(dt, now); updateRings(dt, now); updateWorld(dt, now); Music.setSpeed(speed + (flow.on ? 700 : 0));
+  try { updateMains(dt); updateInk(); } catch (e) { mains = null; console.error('updateMains', e); } updateFlow(dt); drawFlow(); updateNpcs(now); updateBeams(dt); if (FXPART) { updateBirds(now, speed, dt); updateDrops(speed); updateSpecks(speed, dt); updateStreaks(speed); updateContrails(speed, dt); updateFire(dt); updateSkid(dt); } updateWarp(speed, now); musicAhead(); tickTheme(dt); updateSky(dt, now); updateRings(dt, now); updateGates(); updateWorld(dt, now); Music.setSpeed(speed + (flow.on ? 700 : 0));
   const hue = Math.max(0, Math.min(1, (speed - 500) / 2500));
   if (now - hudT > 90) { hudT = now; { const cl = (x) => Math.max(0, Math.min(1, x)), u1 = cl((speed - 500) / 3500), u2 = cl((speed - 4000) / 2000), u3 = cl((speed - 6000) / 2500), deg = (((180 + 110 * u1 + 100 * u2 - 32 * u3) % 360) + 360) % 360, gl = cl((speed - 3800) / 2200 + 0.4 * u3); // cyan -> violet by 4k, then pink -> hot orange by 6k, glowing
     speedEl.style.color = `hsl(${deg.toFixed(0)},${(90 * cl((speed - 500) / 1500)).toFixed(0)}%,${(100 - 30 * cl((speed - 500) / 3000) + 10 * u2).toFixed(0)}%)`; speedEl.style.textShadow = gl > 0.02 ? `0 2px 6px #000a, 0 0 ${(6 + 14 * gl).toFixed(0)}px hsl(${deg.toFixed(0)},100%,60%)` : ''; } speedEl.innerHTML = Math.round(speed) + ' <small>u/s</small>'; } // the speed readout updates about 11 times a second, not every frame (each DOM write costs a style pass on iOS)
