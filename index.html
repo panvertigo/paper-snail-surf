@@ -57,7 +57,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #223 2026-12-02 01:53</div>
+<div id="build">build #224 2026-12-02 12:50</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -69,9 +69,9 @@ canvas{display:block;touch-action:none}
   <input id="mus" type="range" min="0" max="100" step="5">
   <label>Sound effects <span id="sfxv"></span></label>
   <input id="sfx" type="range" min="0" max="100" step="5">
-  <label>Ghost (your best run)</label>
+  <label>Ghosts (your best run, other snails)</label>
   <div class="row" id="gh"><button data-g="1">show</button><button data-g="0">hide</button></div>
-  <label>Sector times<br><small style="color:#9fb0c8"><span style="color:#b14dff">best ever</span> · <span style="color:#2fd66f">beats your ghost</span> · <span style="color:#ffd400">other</span></small></label>
+  <label>Sector times<br><small style="color:#9fb0c8"><span style="color:#b14dff">best of all</span> · <span style="color:#2fd66f">your best</span> · <span style="color:#ffd400">slower</span></small></label>
   <div class="row" id="secs"><button data-s="1">show</button><button data-s="0">hide</button></div>
   <label>Camera</label>
   <div class="row" id="cam"><button data-c="3">third<br>person</button><button data-c="1">first<br>person</button></div>
@@ -1845,11 +1845,24 @@ function npcFeel(o, speed, now, k) { // stretch and eye sweep like the player, m
   for (const e of o.parts) { e.pivot.rotation.set(1.3 * Math.pow(sp, 0.9) + 0.06 * Math.sin(now / 50 + k), 0, -e.sx * (0.25 + 0.3 * sp)); e.st.scale.y = L; e.st.position.y = 8 * L; e.eye.position.y = e.pupil.position.y = 16 * L; }
 }
 const tmpU = new THREE.Vector3();
-if (typeof LEVEL === 'number' && !/^#edit/.test(location.hash)) {
+if ((typeof LEVEL === 'number' || LEVEL === 'custom') && !/^#edit/.test(location.hash)) {
   for (const r of (globalThis.RACERS && RACERS[LEVEL]) || []) { const o = makeNpc(r.c, 1.25); o.s = r.s; o.n = r.s.length / 6; npcs.racers.push(o); }
   try { const gs = JSON.parse(store.get(GK) || 'null'); if (gs && gs.length > 12 && !stageMeta.park) { // your best run, as a see-through snail
     const o = makeNpc(0xffffff, 1.25); o.g.traverse(m => { if (m.material && !Array.isArray(m.material)) { m.material.transparent = true; m.material.opacity = 0.45; } else if (Array.isArray(m.material)) m.material.forEach(q => { q.transparent = true; q.opacity = 0.45; }); });
     o.s = gs; o.n = gs.length / 6; o.ghost = true; npcs.racers.push(o); } } catch (e) {}
+}
+// Other snails on file courses: recorded bots (tools/make-field.js). Each run deals a few of them to every sector, at random; they leave the line beside you and play in step from there, so they stay near and drift ahead or behind by their own pace.
+if (LEVEL === 'custom' && /^f_/.test(globalThis.SURF_COURSE || '') && !stageMeta.park && !/^#edit/.test(location.hash)) { try {
+  const x = new XMLHttpRequest(); x.open('GET', 'levels/' + encodeURIComponent(SURF_COURSE.slice(2)) + '.field.json?v=' + Date.now(), false); x.send();
+  if (x.status === 200) { const F = JSON.parse(x.responseText); if (F.length > 1) for (const r of F) { const o = makeNpc(r.c, 1.25); o.g.traverse(m => { const ms = m.material ? [].concat(m.material) : []; ms.forEach(q => { q.transparent = true; q.opacity = 0.8; }); }); o.s = r.s; o.n = r.s.length / 6; o.field = true; o.secs = []; o.vis = 0; npcs.racers.push(o); } }
+} catch (e) {} }
+function fieldDeal() { // 1 to 3 snails per sector, any of them, never the same count twice by design
+  const F = npcs.racers.filter(o => o.field); for (const o of F) { o.secs = []; o.map = undefined; o.vis = 0; } if (F.length < 2) return;
+  for (let s = 0; s < 3; s++) F.slice().sort(() => Math.random() - 0.5).slice(0, 1 + Math.floor(Math.random() * Math.min(3, F.length))).forEach(o => o.secs.push(s));
+}
+function fieldInit(o) { // when this snail crossed each timing line: the sample nearest to the end of the line ramp, searching on from the last line
+  o.ts = [0]; let from = 0;
+  for (const k of sectLines) { const r = ramps[k]; let b = from, bd = 1e18; for (let i = from; i < o.n; i++) { const dx = o.s[i * 6] - r.ex, dy = o.s[i * 6 + 1] - r.ey, dz = o.s[i * 6 + 2] - r.ez, d = dx * dx + dy * dy + dz * dz; if (d < bd) { bd = d; b = i; } } o.ts.push(b / 10); from = b; }
 }
 if (typeof LEVEL === 'number' && stageMeta.park) { // park company: skaters wall-riding in circles at different heights, commuters strolling round the deck
   const rnd = rng(99);
@@ -1908,8 +1921,16 @@ function updateNpcs(now) {
   } return; }
   const t = state === 'ready' || state === 'done' && false ? tRun : tRun;
   for (const o of npcs.racers) {
-    if (o.ghost && !showGhost) { o.g.visible = false; continue; }
-    const f = Math.max(0, Math.min(o.n - 1, t * 10)), i = Math.min(o.n - 2, Math.floor(f)), a = f - i, A = i * 6, B = A + 6, S = o.s;
+    if ((o.ghost || o.field) && !showGhost) { o.g.visible = false; continue; }
+    let tt = t;
+    if (o.field) { // dealt to some sectors: fades in beside you at the line, then plays in step with you
+      if (!sectLines.length || flyStart) { o.g.visible = false; continue; }
+      if (!o.ts) fieldInit(o);
+      const cur = sectStale ? 0 : Math.min(2, sectNow.length), on = o.secs.includes(cur); if (on) o.map = cur;
+      o.vis += ((on ? 1 : 0) - o.vis) * 0.05; if (o.map === undefined || o.vis < 0.02) { o.g.visible = false; continue; }
+      const ps = sectStale ? 0 : sectNow.slice(0, o.map).reduce((a, q) => a + q.cs, 0) / 100; tt = o.ts[o.map] + tRun - ps; o.g.scale.setScalar(1.25 * o.vis);
+    }
+    const f = Math.max(0, Math.min(o.n - 1, tt * 10)), i = Math.min(o.n - 2, Math.floor(f)), a = f - i, A = i * 6, B = A + 6, S = o.s;
     const jump = Math.hypot(S[B] - S[A], S[B + 1] - S[A + 1], S[B + 2] - S[A + 2]) > 900, L = k => S[A + k] + (S[B + k] - S[A + k]) * (jump ? 0 : a), n = [L(3) / 100, L(4) / 100, L(5) / 100], nl = Math.hypot(n[0], n[1], n[2]) || 1;
     const up = [n[0] / nl, n[1] / nl, n[2] / nl], dx = S[B] - S[A], dy = S[B + 1] - S[A + 1], dz = S[B + 2] - S[A + 2], sp = Math.hypot(dx, dy, dz) * 10;
     o.g.visible = true;
@@ -2413,10 +2434,11 @@ function sectDraw() {
   const el = $('sect'); el.hidden = !showSect || !sectLines.length;
   el.innerHTML = [0, 1, 2].map(i => { const s = sectNow[i]; return s ? '<div><i style="background:' + s.col + '"></i>' + (s.cs / 100).toFixed(2) + (s.d === null ? '' : '<small>' + (s.d < 0 ? '' : '+') + (s.d / 100).toFixed(2) + '</small>') + '</div>' : '<div><i></i></div>'; }).join('');
 }
-function sectClear() { sectNow = []; sectStale = false; sectDraw(); }
+function sectClear() { sectNow = []; sectStale = false; fieldDeal(); sectDraw(); }
+fieldDeal();
 function sectDone() { // the clock has just reached the next line, or the finish
   const i = sectNow.length, cs = Math.round(tRun * 100) - sectNow.reduce((a, s) => a + s.cs, 0), top = sectRec.top[i], pb = sectRec.pb && sectRec.pb[i], ref = pb || top;
-  sectNow.push({ cs, col: top && cs < top ? '#b14dff' : pb && cs < pb ? '#2fd66f' : '#ffd400', d: ref ? cs - ref : null }); // delta: against the ghost's sector, or your best sector before you have finished once
+  sectNow.push({ cs, col: !top || cs < top ? '#b14dff' : pb && cs < pb ? '#2fd66f' : '#ffd400', d: ref ? cs - ref : null }); // purple = best of all (so the first run is all purple), green = beats your best run's sector, yellow = slower; delta: against the ghost's sector
   if (!top || cs < top) { sectRec.top[i] = cs; store.set(SK, JSON.stringify(sectRec)); }
   sectDraw();
 }
