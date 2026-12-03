@@ -23,7 +23,7 @@ canvas{display:block;touch-action:none}
 #msg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:17px;line-height:1.4;background:#000a;padding:14px 18px;border-radius:12px;max-width:80vw;pointer-events:none}
 #msg b{font-size:22px}
 #toast{position:fixed;left:50%;top:78px;transform:translateX(-50%);font-size:15px;font-weight:600;color:#ffe066;opacity:0;transition:opacity .4s;pointer-events:none;text-shadow:0 1px 4px #000a}
-#settings{position:fixed;right:8px;top:56px;background:#000c;padding:12px;border-radius:12px;font-size:14px;width:220px;max-height:calc(100vh - 70px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+#settings{position:fixed;right:8px;top:56px;background:#000c;padding:12px;border-radius:12px;font-size:14px;width:220px;max-height:calc(100vh - 70px);max-height:calc(100dvh - 70px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
 #settings summary{cursor:pointer;margin:10px 0 2px;color:#9fb0c8;font-size:13px}
 #settings label{display:block;margin:6px 0 4px}
 #settings .row{display:flex;gap:6px}
@@ -57,13 +57,17 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #225 2026-12-02 13:12</div>
+<div id="build">build #226 2026-12-02 20:23</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
   <label>Level</label>
   <div class="row" id="lvl"><button data-f="intro">Intro<br>the Transit</button><button data-f="undertow">Undertow<br>the deep</button><button data-f="lanterns">Lantern<br>rise</button><button data-f="ink">Ink<br>the well</button><button data-l="5">Grand<br>descent</button></div>
   <div class="row" id="diff" hidden><button data-f="ink">Normal</button><button data-f="ink-hard">Hard</button><button data-f="ink-brutal">Brutal</button></div>
+  <label>Swipe sensitivity <span id="sv"></span></label>
+  <input id="sens" type="range" min="4" max="30" step="1">
+  <label>Swipe acceleration <span id="sav"></span></label>
+  <input id="sacc" type="range" min="0" max="300" step="10">
   <label>More courses (shared and saved)</label>
   <select id="courses" style="width:100%;padding:6px;border-radius:8px;background:#ffffff22;color:#fff;border:0"><option value="">Choose a course...</option></select>
   <label>Music <span id="musv"></span></label>
@@ -80,10 +84,6 @@ canvas{display:block;touch-action:none}
   <input id="zoomd" type="range" min="50" max="200" step="5">
   <label>Field of view <span id="fvv"></span></label>
   <input id="fovo" type="range" min="-15" max="25" step="1">
-  <label>Swipe sensitivity <span id="sv"></span></label>
-  <input id="sens" type="range" min="4" max="30" step="1">
-  <label>Swipe acceleration <span id="sav"></span></label>
-  <input id="sacc" type="range" min="0" max="300" step="10">
   <label>Speed effects <span id="fxv"></span></label>
   <input id="fx" type="range" min="0" max="150" step="5">
   <details><summary>More (air grip, game speed)</summary>
@@ -2593,7 +2593,8 @@ cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 for (const g of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(g, e => e.preventDefault());
-document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('#settings')) e.preventDefault(); }, { passive: false });
+/* the settings panel must scroll and its sliders drag: blocking every touchmove made its lower half unreachable on iPhone */
 addEventListener('keydown', e => {
   if (e.key === 'a' || e.key === 'A') cmd.key = -1;
   if (e.key === 'd' || e.key === 'D') cmd.key = 1;
