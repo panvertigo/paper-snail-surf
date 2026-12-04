@@ -693,5 +693,21 @@ function step() {
   if (!overPad && pos.y < Math.min(lr.oy, lr.ey, nr ? nr.oy : Infinity, nr ? nr.ey : Infinity, n2 ? n2.oy : Infinity) - 900 && !aboveRampAhead()) fail();
 }
 
-return { P, pos, vel, cmd, step, spawnOn, contact: () => contactN, stageMeta: () => stageMeta, setYaw: v => { yaw = v; }, state: () => state };
+return { P, pos, vel, cmd, step, spawnOn, ramps, contact: () => contactN, stageMeta: () => stageMeta, setYaw: v => { yaw = v; }, state: () => state, lastTouched: () => lastTouched };
 }
+// ==SECTORS START== (tools/board-build.js copies this block to the leaderboard server, which times the sectors of every submitted run the same way)
+function sectLinesOf(ramps, meta) {
+  if (meta.park) return [];
+  if (Array.isArray(meta.sectors) && meta.sectors.length === 2) return meta.sectors.slice(); // a course can name its two line ramps (indices): the guess below assumes speed follows height lost
+  const cum = []; let a0 = 0; ramps.forEach((r, i) => { if (i > 0) { const p = ramps[i - 1]; a0 += Math.hypot(r.sx - p.ex, r.sz - p.ez); } cum[i] = a0; a0 += r.L; });
+  let t = 0, d = 0; const at = ramps.map((r, i) => { const e = cum[i] + r.L; t += (e - d) / Math.min(3500, Math.sqrt(1e6 + 800 * Math.max(0, ramps[0].oy - (r.oy + r.ey) / 2))); d = e; return t; }), all = t + 0.2;
+  const pick = (f, from) => { let b = -1; for (let i = from; i < ramps.length - 1; i++) if (!ramps[i].tube && Math.abs(ramps[i].k * ramps[i].L) <= 2.2 && (b < 0 || Math.abs(at[i] / all - f) < Math.abs(at[b] / all - f))) b = i; return b; };
+  const a = pick(1 / 3, 0), b = a < 0 ? -1 : pick(2 / 3, a + 1); return b < 0 ? [] : [a, b];
+}
+function sectPassed(ramps, k, lt, p) { // past the end of line ramp k (also counts if you fly over it), or already on a later piece
+  if (k === undefined || lt < k - 1) return false;
+  const r = ramps[k], dx = p.x - r.ex, dz = p.z - r.ez;
+  return lt > k || (-Math.sin(r.h1) * dx - Math.cos(r.h1) * dz >= 0 && (lt === k || Math.hypot(dx, dz) < 2000));
+}
+
+export { sectLinesOf, sectPassed };

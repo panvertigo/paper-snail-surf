@@ -5,6 +5,9 @@
 - The record run plays as a pale gold ghost snail (hidden by the Ghosts toggle; not shown when the record is yours, your own ghost already is).
 - After a counted finish: a small box under the time. No name yet: "Put 74.46 on the leaderboard?" with a name field. Named: your rank, or "World record!".
 
+## Sector bests (2026-12-04)
+Every checked finish is submitted (not only board PBs); the server replays it, times the three sectors with the game's own code (the `==SECTORS START==` block in index.html, copied into physics.js by board-build.js) and keeps each player's best per sector (table sector_best, migration 005, read by board_sectors). The game paints a sector purple only when it beats the fastest of everyone. Seeded on 2026-12-04 from jfry's stored runs (L5 exact from its inputs; the imported ones estimated from their 10 Hz tracks, Ink sector 2 left out because the estimate of 4.3 s looked wrong).
+
 ## Which courses
 Built-in files (`#file-<name>`, levels/<name>.json) and Level 5. Not editor, shared or saved courses (no trusted copy on the server). A board = course file + course hash + physics hash + air grip. Air grip is fixed at 400 for everyone since 2026-12-03 (setting removed; 150 vs 400 differed on under 0.5% of push ticks in bot runs because the 30 u/s cap binds first), so there is one board per course; the `|400` suffix stays so existing rows keep counting.
 Editing a course file or changing the physics starts a fresh board automatically (old rows stay in the table, unreachable).

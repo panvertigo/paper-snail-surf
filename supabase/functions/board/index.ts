@@ -8,7 +8,7 @@
 //     yaw: heading at the first tick (you may turn before the start). t: turn per tick (radians x 1e5, integers), f: per tick (touch+1) + 3*(key+1) + 9*boost; both run-length coded: v, or [v, n] for n repeats.
 // Deploy: npx supabase functions deploy board --no-verify-jwt --project-ref pgudahghhjjccijfeldy
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { makeSim, PHYS } from './physics.js';
+import { makeSim, PHYS, sectLinesOf, sectPassed } from './physics.js';
 
 const db = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
 const SITE = 'https://panvertigo.github.io/paper-snail-surf/';
@@ -40,17 +40,24 @@ async function limited(who, max, mins) { // true when `who` made more than max r
   return (count || 0) >= max;
 }
 
-function replay(stage, level, aa, yaw, T, F) { // -> { ms, ticks, ghost } or { err }
+async function saveSectors(board, kh, sect, src) { // your best of each sector on this board (the game shows purple when you beat the fastest of everyone's)
+  const { data: old } = await db.from('sector_best').select('s, cs').eq('board', board).eq('key_hash', kh);
+  const have = {}; for (const o of old || []) have[o.s] = o.cs;
+  const rows = sect.map((cs, s) => ({ board, s, key_hash: kh, cs, src, created_at: new Date().toISOString() })).filter(o => o.cs > 0 && (have[o.s] === undefined || o.cs < have[o.s]));
+  if (rows.length) await db.from('sector_best').upsert(rows);
+}
+function replay(stage, level, aa, yaw, T, F) { // -> { ms, ticks, ghost, sect } or { err }. sect: the three sector times in hundredths, timed exactly as the game's sectTick does
   globalThis.SURF_LEVEL = level; globalThis.SURF_STAGE = stage;
   const G = makeSim(); G.P.airaccel = aa; G.spawnOn(0);
   if (!G.stageMeta().dsts) G.pos.y += START_DROP; // same start as toStart() in the game
   G.setYaw(yaw);
-  const ghost = []; let n = 0;
+  const ghost = []; let n = 0; const SL = sectLinesOf(G.ramps, G.stageMeta()), cross = [];
   for (let i = 0; i < T.length; i++) {
     const f = F[i]; G.cmd.turn = T[i] / 1e5; G.cmd.touch = f % 3 - 1; G.cmd.key = Math.floor(f / 3) % 3 - 1; G.cmd.boost = f >= 9 ? 1 : 0;
     G.step(); const s = G.state();
-    if (s === 'done') { if (i !== T.length - 1) return { err: 'finished early' }; return { ms: i * 10, ticks: T.length, ghost }; }
+    if (s === 'done') { if (i !== T.length - 1) return { err: 'finished early' }; const sect = SL.length === 2 && cross.length === 2 ? [cross[0], cross[1] - cross[0], i - cross[1]] : null; return { ms: i * 10, ticks: T.length, ghost, sect }; }
     if (s !== 'run') return { err: 'fell at tick ' + i };
+    if (cross.length < SL.length && sectPassed(G.ramps, SL[cross.length], G.lastTouched(), G.pos)) cross.push(i + 1); /* the game's clock reads (i + 1) ticks here */
     if (++n % 10 === 0) { const c = G.contact() || [0, 1, 0]; ghost.push(Math.round(G.pos.x), Math.round(G.pos.y), Math.round(G.pos.z), Math.round(c[0] * 100), Math.round(c[1] * 100), Math.round(c[2] * 100)); }
   }
   return { err: 'did not finish' };
@@ -95,11 +102,12 @@ Deno.serve(async req => {
     const T = unrle(q.t), F = unrle(q.f); if (!T || !F || T.length !== F.length || !T.length || F.some(x => x < 0 || x > 17)) return out({ error: 'bad run' }, 400);
     const r = replay(stage, level, q.aa, q.yaw, T, F); if (r.err) return out({ error: 'run did not check out (' + r.err + ')' }, 422);
     const board = q.course + '|' + q.ch + '|' + PHYS + '|' + q.aa;
+    if (r.sect) await saveSectors(board, kh, r.sect, 'replay'); /* every checked finish counts for the sector bests, PB or not */
     const { data: old } = await db.from('runs').select('ms').eq('board', board).eq('key_hash', kh).maybeSingle();
     if (!old || r.ms < old.ms) { const { error } = await db.from('runs').upsert({ board, key_hash: kh, ms: r.ms, ticks: r.ticks, replay: { yaw: q.yaw, t: q.t, f: q.f }, ghost: r.ghost, src: 'replay', created_at: new Date().toISOString() }); if (error) return out({ error: 'could not save' }, 500); }
     const { data: rk } = await db.rpc('board_rank_of', { b: board, t: me.tag });
     const row = rk && rk[0] || {};
-    return out({ ms: r.ms, best: row.ms, rank: row.rank, total: row.total, board });
+    return out({ ms: r.ms, best: row.ms, rank: row.rank, total: row.total, board, sect: r.sect });
   }
   return out({ error: 'unknown op' }, 400);
 });
