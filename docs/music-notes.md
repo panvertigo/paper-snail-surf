@@ -2,6 +2,9 @@
 
 Living notes on how the music works and what Jeffry wants from it. Update the "Rules" and "Open questions" sections whenever a preference is confirmed or a rule changes. Code: `music.js` (engine), `index.html` (`musicAhead`, triggers), `tools/cut-music.py` (cuts loops), `music/*.json` (manifests), `editor.js` (music picker).
 
+## Full songs (2026-12-03, current)
+Jeffry: "play all songs straight through, no cuts, gain ok, high quality". The five level songs (windmill = Intro, stairwell = Undertow, countryroads = Lantern Rise, salt = Ink, chicago = Level 5) now play as the original files in music/full/ (untouched 320k MP3s; Inevitable Worm encoded from its WAV at 320k), start to end, streamed by one <audio> element routed through the music volume (music.js FULL). No EQ / tame. Each gets a fixed cut to -10 LUFS integrated (measured: windmill -7.2, stairwell -5.2, countryroads -8.4, salt -8.3, chicago -9.0 LUFS; cuts only, so nothing clips). Restarts, splats and finishes never stop or restart the song; when it ends the next song in FULL starts. Hidden tab pauses it. Everything below (loops, linear policy, bridges) is still in music.js for the other manifests but unused by these five. Note: this puts the full Chicago and Windmill tracks on the public site (they used to stay local).
+
 ## What the player should feel
 - Calm, flow state, never jarring. The music follows progress along the course, not time.
 - Sections change early enough that the next one is already playing when the checkpoint is reached, and the last one is in place when the stage finishes.

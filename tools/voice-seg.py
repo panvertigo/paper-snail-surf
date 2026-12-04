@@ -1,3 +1,4 @@
+# Auto-detects voice takes by loudness. usage: python tools/voice-seg.py voice/raw segs.json
 import sys, subprocess, numpy as np, imageio_ffmpeg, glob, os, json
 FF = imageio_ffmpeg.get_ffmpeg_exe(); SR = 44100
 def load(p):

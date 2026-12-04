@@ -28,6 +28,7 @@
     if (silentEl) { const p = silentEl.play(); if (p && p.catch) p.catch(() => {}); }
     if (!timer) timer = setInterval(tick, 50);
     if (ctx.state === 'running') unlocked = true;
+    fullPrime();
     if (globalThis.Voice && !unlock.v) { unlock.v = true; setTimeout(() => Voice.warm(), 300); }
   }
   ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, () => { if (!unlocked || (ctx && ctx.state !== 'running')) unlock(); }, { capture: true, passive: true }));
@@ -66,8 +67,27 @@
     for (const [id, s] of Object.entries(c.sections)) s.loopLen = s.bars * bar;
     ready = true;
   }
+  // ---------- full songs (2026-12-03, Jeffry: "play all songs straight through, no cuts") ----------
+  // The level's song plays as the original file, start to end, streamed by one <audio> element routed through the music volume. Restarts, splats and finishes never stop or cut it;
+  // when it ends the next song in this list starts. Files are the untouched originals (320k MP3; Inevitable Worm encoded from its WAV at 320k), no EQ.
+  // dB: gain that brings each song to -10 LUFS integrated (measured with ffmpeg loudnorm). All are cuts, never boosts, so nothing can clip.
+  const FULL = { windmill: ['full/windmill.mp3', -2.77], stairwell: ['full/stairwell.mp3', -4.83], countryroads: ['full/countryroads.mp3', -1.60], salt: ['full/salt.mp3', -1.67], chicago: ['full/chicago.mp3', -1.00] };
+  let fEl = null, fSrc = null, fGain = null, fName = null, fWant = false, fWasPlaying = false;
+  function fullSet(name) {
+    fName = name; const [file, db] = FULL[name];
+    if (!fEl) { fEl = new Audio(); fEl.preload = 'auto'; fEl.setAttribute('playsinline', ''); fEl.onended = () => { const k = Object.keys(FULL); fullSet(k[(k.indexOf(fName) + 1) % k.length]); fullPlay(); }; }
+    fEl.src = 'music/' + file + '?v=1'; fEl.dbGain = db; if (fGain) fGain.gain.value = Math.pow(10, db / 20);
+  }
+  function fullWire() { if (fSrc || !fEl || !ensureCtx()) return; fSrc = ctx.createMediaElementSource(fEl); fGain = ctx.createGain(); fGain.gain.value = Math.pow(10, fEl.dbGain / 20); fSrc.connect(fGain); fGain.connect(master); }
+  function fullPlay() { fWant = true; fullWire(); if (fEl && fEl.paused) { const p = fEl.play(); if (p && p.catch) p.catch(e => { lastErr = 'full: ' + e.message; }); } }
+  function fullPrime() { // iPhone: an <audio> element may only start later (outside a touch) if it was played once inside one
+    if (!fEl || fEl.primed) return; fEl.primed = true; fullWire(); if (!fEl.paused) return; fEl.muted = true;
+    const p = fEl.play(); if (p && p.then) p.then(() => { if (!fWant) { fEl.pause(); fEl.currentTime = 0; } fEl.muted = false; }).catch(() => { fEl.muted = false; fEl.primed = false; });
+  }
+  document.addEventListener('visibilitychange', () => { if (!fEl) return; if (document.hidden) { fWasPlaying = !fEl.paused; fEl.pause(); } else if (fWasPlaying) fullPlay(); });
   function load(name) {
     if (!AC) return Promise.resolve(false);
+    if (FULL[name]) { cfg = { full: true }; fullSet(name); ready = true; return Promise.resolve(true); }
     if (loading) return loading;
     loading = (async () => {
       let fb = null;
@@ -139,6 +159,7 @@
     setEvents(list) { events = list; },
     setLong(v) { longSong = v; },
     goto(id, o = {}) {
+      if (cfg && cfg.full) return;
       wanted = id; if (!cfg || !ready) return; if (!cfg.sections[id]) return;
       if (!cur) return; // tick() starts it
       if (cur.id === id && !pending && !o.restart) return;
@@ -154,7 +175,7 @@
       if (!cfg || !cfg.journey) return 3.5; const via = bridgeFor(journeySection(n)); return via && cfg.sections[via] ? cfg.sections[via].loopLen + 3.4 : 3.5; },
     lenFor(ev) { const t = cfg && (cfg.triggers || []).find(x => x.on === ev); const sec = t && cfg.sections[t.section]; return sec && sec.loopLen ? sec.loopLen : 0; }, // seconds the section for an event lasts (0 if none)
     trigger(ev0, arg, eta) {
-      if (!cfg) return;
+      if (!cfg || cfg.full) return;
       try {
         if (cfg.linear && ev0 !== 'finish' && ev0 !== 'finishNear' && ev0 !== 'campaign') return; // a linear song ignores checkpoints and portals: it follows progress
         const early = ev0 === 'approach' || ev0 === 'finishNear', ev = ev0 === 'approach' ? 'checkpoint' : ev0 === 'finishNear' ? 'finish' : ev0; // 'approach' / 'finishNear' fire just before the real event, when the snail is on pace for it
@@ -165,6 +186,7 @@
       } catch (e) { console.warn('music trigger failed', ev0, e); } // music must never take the game down
     },
     at(piece, o) { ending = false; // the section in force when you are at piece i (used on start and after a respawn)
+      if (cfg && cfg.full) { fullPlay(); return; } // full song: start it if it is not playing, never restart it
       if (!cfg || !ready) { deferredAt = piece; return; }
       if (cfg.linear) { const playing = cur && (cfg.linear.includes(cur.id) || (cfg.linearLong || []).includes(cur.id)); if (o && o.respawn && playing) return; { const st = (cfg.triggers || []).find(x => x.on === 'start'); Music.goto(st ? st.section : order()[0], { quantize: 'beat', restart: true }); } return; } // a splat does not restart the song; a new run does (at the 'start' trigger's section: for a song with an exposition ahead of the track, a restart must not replay the exposition)
       if (cfg.journey) { let n = 0; for (const e of events) if (e.ev === 'checkpoint' && e.at <= piece) n++; if (n > 0) { Music.goto(journeySection(n), o || { quantize: 'beat' }); return; } }
@@ -173,16 +195,17 @@
       const t = ev ? match(ev) : (cfg.triggers || []).find(x => x.on === 'start');
       if (t) Music.goto((t.on === 'start' && o && o.respawn && t.respawn) || t.section, o || { quantize: 'beat' }); // respawn: don't replay the intro after a splat
     },
-    end() { if (!cur || pending || Music.lenFor('finish')) return; ending = true; cur.once = true; }, // at the finish line with no outro: let the phrase in progress end, then silence (no looping the last clip)
+    end() { if (cfg && cfg.full) return; if (!cur || pending || Music.lenFor('finish')) return; ending = true; cur.once = true; }, // at the finish line with no outro: let the phrase in progress end, then silence (no looping the last clip)
     setSpeed(v) { speed = v; },
     setProgress(p) { progress = p; },
     finishQ() { return cfg && cfg.linear ? 'phrase' : 'bar'; },
     setVolume(v) { musicVol = v; if (master) master.gain.setTargetAtTime(musGain(v), ctx.currentTime, 0.05); },
     setSfxVolume(v) { sfxVol = v; if (sfxBus) sfxBus.gain.setTargetAtTime(v, ctx.currentTime, 0.05); },
-    stop(fade = 0.6) { ending = false; wanted = null; pending = null; if (!ctx) return; const t = ctx.currentTime + fade; for (const g of groups) fadeStop(g, t); cur = null; },
+    stop(fade = 0.6) { if (cfg && cfg.full) return; /* straight through: a new run does not stop the song */ ending = false; wanted = null; pending = null; if (!ctx) return; const t = ctx.currentTime + fade; for (const g of groups) fadeStop(g, t); cur = null; },
     get debug() { return ctx && cur ? { now: ctx.currentTime, origin: cur.origin, id: cur.id, bar: cfg.bar, pending: pending && pending.id, groups: groups.length } : null; },
-    get status() { return 'ctx:' + (ctx ? ctx.state : 'none') + ' cfg:' + (cfg ? 'y' : 'n') + ' ready:' + (ready ? 'y' : 'n') + ' sec:' + (cur ? cur.id : '-') + (lastErr ? ' err:' + lastErr : ''); },
-    get playing() { return !!cur; }, get section() { return cur && cur.id; }, get ready() { return ready; },
+    get status() { return 'ctx:' + (ctx ? ctx.state : 'none') + ' cfg:' + (cfg ? 'y' : 'n') + ' ready:' + (ready ? 'y' : 'n') + ' sec:' + (cfg && cfg.full ? 'full ' + fName + (fEl ? ' ' + fEl.currentTime.toFixed(1) + 's' + (fEl.paused ? ' paused' : '') : '') : cur ? cur.id : '-') + (lastErr ? ' err:' + lastErr : ''); },
+    get fullEl() { return fEl; }, // debugging: the <audio> element of a full song
+    get playing() { return cfg && cfg.full ? !!fEl && !fEl.paused : !!cur; }, get section() { return cur && cur.id; }, get ready() { return ready; },
     nextBeat(res = 0.5) { if (!cur || !ctx) return 0; const u = cfg.beat * res, now = ctx.currentTime + 0.01; return cur.origin + Math.ceil((now - cur.origin) / u) * u; },
   };
 
@@ -221,7 +244,10 @@
       const n = vRaw[kind].length; let i = Math.floor(Math.random() * n); if (n > 1 && i === vLast[kind]) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n; vLast[kind] = i;
       const b = await vGet(kind, i); if (!b) return;
       if (vSrc) { try { vSrc.stop(); } catch (e) {} }
-      const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = vol; s.buffer = b; s.connect(g); g.connect(sfxBus); s.start(); vSrc = s; s.onended = () => { if (vSrc === s) vSrc = null; };
+      // A small squeaky snail: about 5 semitones up (playbackRate 1.3 to 1.42, a little different each time, which also makes it quicker), thin (high-pass 320 Hz, gentle top cut at 7 kHz) and quiet (-11 dB).
+      const s = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = b; s.playbackRate.value = 1.3 + Math.random() * 0.12; hp.type = 'highpass'; hp.frequency.value = 320; hp.Q.value = 0.6; lp.type = 'lowpass'; lp.frequency.value = 7000; lp.Q.value = 0.5; g.gain.value = 0.28 * vol;
+      s.connect(hp); hp.connect(lp); lp.connect(g); g.connect(sfxBus); s.start(); vSrc = s; s.onended = () => { if (vSrc === s) vSrc = null; };
     },
     warm() { if (!ctx) return; for (const k in vRaw) vRaw[k].forEach((_, i) => vGet(k, i)); }, // decode everything once audio is unlocked
   };

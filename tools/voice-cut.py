@@ -1,20 +1,24 @@
+# Cuts voice takes into voice/<kind><n>.m4a + voice/voice.json. usage: python tools/voice-cut.py <segs or voice-cuts.json> voice/raw voice  (segs from tools/voice-seg.py, or drawn in tools/voice-cutter.html)
 import sys, json, subprocess, os, numpy as np, imageio_ffmpeg
 FF = imageio_ffmpeg.get_ffmpeg_exe(); SR = 44100
 segs = json.load(open(sys.argv[1])); src, dst = sys.argv[2], sys.argv[3]
 KEY = {'Bing_jump-long_air': 'air', 'Falling': 'fall', 'Finish': 'finish', 'High_speed': 'speed', 'Hitting_a_gate': 'gate', 'Landing_on_a_ramp_2': 'land', 'Rocket_boost': 'rocket', 'Run-start': 'start'}
 MAXLEN = {'fall': 2.6, 'finish': 3.0}
 os.makedirs(dst, exist_ok=True); man = {}; report = []
+import glob
+for old in glob.glob(dst + '/*.m4a'): os.remove(old)  # a fresh set every run
 for name, d in segs.items():
-    k = KEY[name]; best = max(s[2] for s in d['segs']); n = 0; man[k] = []
+    k = d.get('kind') or KEY.get(name) or name.lower(); best = max([s[2] for s in d['segs']] or [0]); n = len(man.get(k, [])); man.setdefault(k, [])
     for a, b, m in d['segs']:
         L = b - a; why = ''
         if L > MAXLEN.get(k, 2.2): why = 'too long (talk/giggle?)'
         elif L < 0.15: why = 'too short'
         elif m < best - 15: why = 'too quiet (background)'
+        if d.get('manual'): why = ''  # drawn by hand in tools/voice-cutter.html: keep exactly
         if why: report.append('%s %.2f-%.2f dropped: %s' % (name, a, b, why)); continue
         n += 1; out = '%s/%s%d.m4a' % (dst, k, n)
-        t0 = max(0, a - 0.06); t1 = min(d['dur'], b + 0.15)
-        raw = subprocess.run([FF, '-v', 'error', '-ss', str(t0), '-to', str(t1), '-i', '%s/%s.m4a' % (src, name), '-ac', '1', '-ar', str(SR), '-af', 'highpass=f=90,afftdn=nf=-45', '-f', 'f32le', '-'], capture_output=True).stdout
+        t0, t1 = (a, b) if d.get('manual') else (max(0, a - 0.06), min(d['dur'], b + 0.15))
+        raw = subprocess.run([FF, '-v', 'error', '-ss', str(t0), '-to', str(t1), '-i', glob.glob('%s/%s.*' % (src, name))[0], '-ac', '1', '-ar', str(SR), '-af', 'highpass=f=90,afftdn=nf=-45', '-f', 'f32le', '-'], capture_output=True).stdout
         x = np.frombuffer(raw, np.float32).copy()
         fi, fo = int(0.01 * SR), int(0.06 * SR); x[:fi] *= np.linspace(0, 1, fi); x[-fo:] *= np.linspace(1, 0, fo)
         hop = 441; nn = len(x) // hop; e = np.sqrt(np.mean(x[:nn*hop].reshape(nn, hop) ** 2, axis=1)); rms = np.percentile(e, 90)
