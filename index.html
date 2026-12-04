@@ -85,7 +85,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #247 2026-12-04 12:11</div>
+<div id="build">build #248 2026-12-04 12:14</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -123,7 +123,7 @@ canvas{display:block;touch-action:none}
 <div id="msg"></div>
 <div id="flash"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="music.js?v=83"></script>
+<script src="music.js?v=84"></script>
 <script src="racers.js"></script>
 <script src="courses.js?v=4"></script>
 <script src="solver.js?v=2"></script>
@@ -2977,7 +2977,7 @@ function voiceFrame(dt) {
   if (rocket.t >= 0 && VO.rk < 0) Voice.play('rocket'); VO.rk = rocket.t;
   if (contactN) { VO.touched = true; VO.air = 0; VO.airSaid = false; }
   else if (VO.touched && !VO.airSaid && (VO.air += dt) > 1.2) { VO.airSaid = true; Voice.play('air'); } /* a long flight (not the drop at the start) */
-  const sp = Math.hypot(vel.x, vel.z); if (!VO.fast && sp > 3000) { VO.fast = true; Voice.play('speed'); } else if (VO.fast && sp < 2400) VO.fast = false;
+  const sp = Math.hypot(vel.x, vel.z); Voice.speed = VO.spk = Math.max(sp, (VO.spk || 0) - dt * 1500); /* recent top speed (falls 1500 u/s per s), so a gate or landing that slows you still counts as fast */ if (!VO.fast && sp > 3000) { VO.fast = true; Voice.play('speed'); } else if (VO.fast && sp < 2400) VO.fast = false;
 }
 let hudT = 0, progT = 0; const CAMQ = Q.get('cam') ? Q.get('cam').split(',').map(Number) : null;
 const SLOWMO = Math.max(0.02, Math.min(1, parseFloat(Q.get('slow')) || 1)); // ?slow=0.15 plays everything at 15 percent speed (to inspect animations)
