@@ -243,7 +243,8 @@
   // ---------- snail voice (recorded takes, voice/*.m4a listed in voice/voice.json) ----------
   // play(kind) picks a random take of that kind (never the same one twice in a row) and cuts off the line still playing, so lines never pile up.
   // Not every event speaks (Jeffry 2026-12-04: keep it fresh): a chance per kind, rarer for events that happen all the time, plus a 4 s quiet gap after any line. Faster is chattier: the chance grows from x1 at 2000 u/s to x2.5 at 4500 u/s (Voice.speed, the recent top speed, set by the game), never above 60 percent (V_MAX) so it does not get tiring. ?voice=all in the URL makes every event speak (testing).
-  const V_CHANCE = { land: 0.10, gate: 0.12, air: 0.20, speed: 0.20, rocket: 0.25, start: 0.20, fall: 0.25, finish: 0.50 }, V_GAP = 4, V_MAX = 0.6, V_ALL = /[?&]voice=all/.test(location.search);
+  // Jeffry 2026-12-04: land doubled (0.10 -> 0.20), air now on launch from 0.30, start never speaks above 2000 u/s (a high-speed start makes no sense; the last run's speed can linger).
+  const V_CHANCE = { land: 0.20, gate: 0.12, air: 0.30, speed: 0.20, rocket: 0.25, start: 0.20, fall: 0.25, finish: 0.50 }, V_GAP = 4, V_MAX = 0.6, V_ALL = /[?&]voice=all/.test(location.search);
   let vT = -1e9;
   const VV = 7; // bump after re-cutting voice/ (Safari caches the clips)
   const vRaw = {}, vBuf = {}, vLast = {}; let vSrc = null, vFx = {};
@@ -256,7 +257,7 @@
   globalThis.Voice = {
     async play(kind, vol = 1, boost = 1) { // boost: the game's own reason to be likelier (a long flight before a landing, a sudden surge of speed)
       if (!ok() || !vRaw[kind] || !vRaw[kind].length) return;
-      if (!V_ALL) { const now = performance.now() / 1000; if (now - vT < V_GAP || Math.random() >= Math.min(V_MAX, (V_CHANCE[kind] ?? 0.2) * boost * (1 + 1.5 * clamp(((Voice.speed || 0) - 2000) / 2500, 0, 1)))) return; vT = now; }
+      if (!V_ALL) { const now = performance.now() / 1000; if (now - vT < V_GAP || Math.random() >= Math.min(V_MAX, (V_CHANCE[kind] ?? 0.2) * boost * (kind === 'start' ? +((Voice.speed || 0) <= 2000) : 1 + 1.5 * clamp(((Voice.speed || 0) - 2000) / 2500, 0, 1)))) return; vT = now; }
       const n = vRaw[kind].length, ready = []; for (let j = 0; j < n; j++) if (vBuf[kind + j] && j !== vLast[kind]) ready.push(j); // only takes already decoded, so a line plays the moment its event happens
       if (!ready.length) { Voice.warm(); if (n === 1 && vBuf[kind + 0]) ready.push(0); else return; }
       const i = ready[Math.floor(Math.random() * ready.length)]; vLast[kind] = i; const b = vBuf[kind + i];
