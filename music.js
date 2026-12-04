@@ -254,9 +254,9 @@
     try { vBuf[key] = await new Promise((res, rej) => ctx.decodeAudioData(ab.slice(0), res, rej)); } catch (e) { vBuf[key] = null; } return vBuf[key];
   };
   globalThis.Voice = {
-    async play(kind, vol = 1) {
+    async play(kind, vol = 1, boost = 1) { // boost: the game's own reason to be likelier (a long flight before a landing, a sudden surge of speed)
       if (!ok() || !vRaw[kind] || !vRaw[kind].length) return;
-      if (!V_ALL) { const now = performance.now() / 1000; if (now - vT < V_GAP || Math.random() >= Math.min(V_MAX, (V_CHANCE[kind] ?? 0.2) * (1 + 1.5 * clamp(((Voice.speed || 0) - 2000) / 2500, 0, 1)))) return; vT = now; }
+      if (!V_ALL) { const now = performance.now() / 1000; if (now - vT < V_GAP || Math.random() >= Math.min(V_MAX, (V_CHANCE[kind] ?? 0.2) * boost * (1 + 1.5 * clamp(((Voice.speed || 0) - 2000) / 2500, 0, 1)))) return; vT = now; }
       const n = vRaw[kind].length; let i = Math.floor(Math.random() * n); if (n > 1 && i === vLast[kind]) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n; vLast[kind] = i;
       const b = await vGet(kind, i); if (!b) return;
       if (vSrc) { try { vSrc.stop(); } catch (e) {} }

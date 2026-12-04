@@ -85,7 +85,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #248 2026-12-04 12:14</div>
+<div id="build">build #249 2026-12-04 12:17</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -123,7 +123,7 @@ canvas{display:block;touch-action:none}
 <div id="msg"></div>
 <div id="flash"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="music.js?v=84"></script>
+<script src="music.js?v=85"></script>
 <script src="racers.js"></script>
 <script src="courses.js?v=4"></script>
 <script src="solver.js?v=2"></script>
@@ -2056,7 +2056,7 @@ function updateSnail(dt, now, speed) {
   tmpM.makeBasis(tmpR, sUp, tmpB); snail.quaternion.setFromRotationMatrix(tmpM);
   snail.position.set(rp.x - sUp.x * P.r, rp.y - sUp.y * P.r, rp.z - sUp.z * P.r);
   // Squash & stretch: two damped springs. Landing kicks a vertical squash, launch kicks a forward stretch; both overshoot and wobble.
-  if (squash > lastSquash + 0.005) { sqYv -= squash * 40; if (state === 'run') Voice.play('land'); /* landing sound removed for now; the voice says it */ }            // touchdown (physics sets squash from impact speed)
+  if (squash > lastSquash + 0.005) { sqYv -= squash * 40; if (state === 'run') Voice.play('land', 1, 1 + 2 * Math.min(1, Math.max(0, (VO.fly - 1) / 3))); /* likelier after a long flight: x1 up to 1 s in the air, x3 from 4 s */ /* landing sound removed for now; the voice says it */ }            // touchdown (physics sets squash from impact speed)
   lastSquash = squash; squash *= Math.exp(-dt * 9);
   const touching = !!contactN;
   if (wasTouching && !touching && state === 'run') { stZv += 3.4 + Math.min(3.2, speed / 800); Sfx.launch(speed); } // launch
@@ -2964,20 +2964,21 @@ function puffInit() {
     p.x = rp.x + p.o[0] * 2.6; p.y = rp.y + p.o[1] * 2.6; p.z = rp.z + p.o[2] * 2.6;
   }
 }
-// Snail voice (music.js Voice, takes in voice/). Outside the physics: reads the state, never changes it. TESTING: every event speaks.
-const VO = { st: 'ready', air: 0, airSaid: true, fast: false, rk: -1, touched: false, calm: 0, knockT: 0 };
+// Snail voice (music.js Voice, takes in voice/). Outside the physics: reads the state, never changes it. Each event speaks only by chance (music.js V_CHANCE); ?voice=all makes every event speak.
+const VO = { st: 'ready', fly: 0, gnd: 0, lo: 0, surgeT: 0, air: 0, airSaid: true, fast: false, rk: -1, touched: false, calm: 0, knockT: 0 };
 function voiceTick(vs0, vc0) { // after each physics tick: a gate (or wall) knock = a sudden loss of speed in the air or mid-ramp, not within 0.15 s of landing or leaving a ramp (a landing sheds speed over a few ticks)
   if (state !== 'run') return;
   if (vc0 !== !!contactN || squash > 0.02) { VO.calm = 15; return; } if (VO.calm > 0) { VO.calm--; return; }
   const vs1 = vel.x * vel.x + vel.y * vel.y + vel.z * vel.z; if (vs0 > 250000 && Math.sqrt(vs0) - Math.sqrt(vs1) > 250 && simTick - VO.knockT > 30) { VO.knockT = simTick; Voice.play('gate'); }
 }
 function voiceFrame(dt) {
-  if (VO.st !== state) { if (state === 'run' && VO.st === 'ready' && !loopFly) { Voice.play('start'); VO.touched = false; VO.air = 0; VO.airSaid = true; VO.fast = false; } VO.st = state; }
+  if (VO.st !== state) { if (state === 'run' && VO.st === 'ready' && !loopFly) { Voice.play('start'); VO.touched = false; VO.air = 0; VO.airSaid = true; VO.fast = false; VO.fly = 0; VO.lo = 0; VO.surgeT = -9; } VO.st = state; }
   if (state !== 'run') return;
   if (rocket.t >= 0 && VO.rk < 0) Voice.play('rocket'); VO.rk = rocket.t;
-  if (contactN) { VO.touched = true; VO.air = 0; VO.airSaid = false; }
+  if (contactN) { VO.touched = true; VO.air = 0; VO.airSaid = false; if ((VO.gnd += dt) > 0.3) VO.fly = 0; } else { VO.gnd = 0; if (VO.touched) VO.fly += dt; } // fly: the last flight's length, kept until 0.3 s on a ramp so the landing voice can read it
   else if (VO.touched && !VO.airSaid && (VO.air += dt) > 1.2) { VO.airSaid = true; Voice.play('air'); } /* a long flight (not the drop at the start) */
   const sp = Math.hypot(vel.x, vel.z); Voice.speed = VO.spk = Math.max(sp, (VO.spk || 0) - dt * 1500); /* recent top speed (falls 1500 u/s per s), so a gate or landing that slows you still counts as fast */ if (!VO.fast && sp > 3000) { VO.fast = true; Voice.play('speed'); } else if (VO.fast && sp < 2400) VO.fast = false;
+  VO.lo = Math.min(sp, VO.lo + dt * 600); const surge = sp - VO.lo; if (surge > 1500 && tRun - VO.surgeT > 3) { VO.surgeT = tRun; VO.lo = sp; Voice.play('speed', 1, 1 + 1.5 * Math.min(1, (surge - 1500) / 1500)); } /* a sudden surge (big drop, rocket): speed gained over the last few seconds; x1 at +1500 u/s, x2.5 from +3000 */
 }
 let hudT = 0, progT = 0; const CAMQ = Q.get('cam') ? Q.get('cam').split(',').map(Number) : null;
 const SLOWMO = Math.max(0.02, Math.min(1, parseFloat(Q.get('slow')) || 1)); // ?slow=0.15 plays everything at 15 percent speed (to inspect animations)
