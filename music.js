@@ -237,19 +237,28 @@
     boost() { if (!ok()) return; const t = at(); tone(70, 520, t, 1.8, 0.2, 'sawtooth'); noise(t, 3.2, 0.14, 300, 3500, 1.2); },
     portal() { if (!ok()) return; const t = at(); tone(180, 1800, t, 0.6, 0.18, 'sine'); tone(270, 2700, t + 0.05, 0.6, 0.1, 'triangle'); noise(t, 0.7, 0.12, 400, 5000, 1.5); },
     checkpoint() { if (!ok()) return; const t = q(0.5); [523, 659, 784].forEach((f, i) => tone(f, f, t + i * 0.11, 0.4, 0.2, 'triangle')); },
-    // Motion sound (Jeffry 2026-12-04), called every frame by the game: speed wind (soft low-passed noise that opens and swells with speed, airier and quieter in flight)
-    // and paper hiss (a thin high band, only while touching a ramp, cut the moment you launch, so flight is quiet). Two loops of the same noise at different rates, so they do not correlate.
-    motion(v, touch) {
+    // Motion sound (Jeffry 2026-12-04), called every frame by the game.
+    // Wind: two decorrelated noise loops panned left and right (wider with speed), each band-limited: the low cut and the high cut both rise with speed, so it gets
+    // higher and lighter as you go faster; slow uneven gusts per side; quieter and darker in the air. Revised after Jeffry's ride: lighter (about -5 dB), stereo, clearer rise.
+    // Paper: never a constant hiss (the stage is frictionless, a steady hiss felt like drag). Only a soft high brush of paper on paper when you carve hard on a ramp
+    // (carve 0..1) and a short one on landing (brush 0..1, given on the landing frame), very quiet, high band only.
+    motion(v, touch, carve = 0, brush = 0) {
       if (!ctx) return; const on = ok() && v > 0;
       if (!mo) { if (!on) return; const src = r => { const s = ctx.createBufferSource(); s.buffer = noiseBuf(); s.loop = true; s.playbackRate.value = r; s.start(); return s; };
-        const wl = ctx.createBiquadFilter(), wg = ctx.createGain(), hh = ctx.createBiquadFilter(), hb = ctx.createBiquadFilter(), hg = ctx.createGain();
-        wl.type = 'lowpass'; wl.Q.value = 0.8; wg.gain.value = 0; hh.type = 'highpass'; hh.frequency.value = 1800; hb.type = 'bandpass'; hb.frequency.value = 4200; hb.Q.value = 0.7; hg.gain.value = 0;
-        src(1).connect(wl); wl.connect(wg); wg.connect(sfxBus); src(1.37).connect(hh); hh.connect(hb); hb.connect(hg); hg.connect(sfxBus); mo = { wl, wg, hg, t: Math.random() * 100 }; }
-      const t = ctx.currentTime, k = on ? clamp((v - 600) / 4400, 0, 1) : 0; mo.t += 0.016;
-      const gust = 0.82 + 0.12 * Math.sin(mo.t * 0.71) + 0.08 * Math.sin(mo.t * 1.93 + 1.3); // slow uneven swell, never a steady drone
-      mo.wg.gain.setTargetAtTime(0.11 * Math.pow(k, 1.5) * gust * (touch ? 1 : 0.6), t, 0.12);
-      mo.wl.frequency.setTargetAtTime((260 + 1900 * k) * (touch ? 1 : 0.7), t, 0.15);
-      mo.hg.gain.setTargetAtTime(touch && on ? 0.035 * Math.pow(clamp((v - 300) / 4000, 0, 1), 0.8) * (0.85 + 0.3 * Math.random()) : 0, t, touch ? 0.03 : 0.015);
+        const side = (r, pan) => { const hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; hp.type = 'highpass'; hp.Q.value = 0.5; lp.type = 'lowpass'; lp.Q.value = 0.6; g.gain.value = 0;
+          src(r).connect(hp); hp.connect(lp); lp.connect(g); if (p) { p.pan.value = pan; g.connect(p); p.connect(sfxBus); } else g.connect(sfxBus); return { hp, lp, g, p }; };
+        const hh = ctx.createBiquadFilter(), hb = ctx.createBiquadFilter(), hg = ctx.createGain(), bg = ctx.createGain(); hh.type = 'highpass'; hh.frequency.value = 3500; hb.type = 'bandpass'; hb.frequency.value = 7500; hb.Q.value = 0.6; hg.gain.value = 0; bg.gain.value = 0;
+        src(1.37).connect(hh); hh.connect(hb); hb.connect(hg); hb.connect(bg); hg.connect(sfxBus); bg.connect(sfxBus);
+        mo = { L: side(1, -0.3), R: side(0.93, 0.3), hg, bg, t: Math.random() * 100 }; }
+      const t = ctx.currentTime, k = on ? clamp((v - 600) / 4400, 0, 1) : 0, air = touch ? 1 : 0.6; mo.t += 0.016;
+      [[mo.L, 0.71, 0, -1], [mo.R, 0.83, 2.1, 1]].forEach(([S, a, ph, sg]) => {
+        const gust = 0.8 + 0.13 * Math.sin(mo.t * a + ph) + 0.07 * Math.sin(mo.t * a * 2.7 + ph * 1.7); // uneven, and different on each side
+        S.g.gain.setTargetAtTime(0.06 * Math.pow(k, 1.6) * gust * air, t, 0.12);
+        S.lp.frequency.setTargetAtTime((320 + 2800 * Math.pow(k, 1.2)) * (touch ? 1 : 0.75), t, 0.15); S.hp.frequency.setTargetAtTime(120 + 520 * k, t, 0.15);
+        if (S.p) S.p.pan.setTargetAtTime(sg * (0.25 + 0.5 * k), t, 0.3);
+      });
+      mo.hg.gain.setTargetAtTime(touch && on ? 0.009 * clamp(carve, 0, 1) * Math.min(1, v / 2500) * (0.8 + 0.4 * Math.random()) : 0, t, 0.05);
+      if (brush > 0 && on) { const g = mo.bg.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.012 * clamp(brush, 0, 1), t + 0.02); g.setTargetAtTime(0, t + 0.04, 0.09); }
     },
     // A whoosh as you fly close past something (a gate, a frame, another snail). k: 0 far to 1 grazing, pan: -1 left to 1 right, lead: seconds until the closest point (the swell peaks there).
     passby(k, pan, lead = 0.15) {
