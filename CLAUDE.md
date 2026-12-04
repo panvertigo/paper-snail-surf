@@ -23,7 +23,7 @@ iPhone game capturing the joy of CS:GO surfing. Owner: Jeffry (knows CS surf wel
 - solver.js: shared by the editor and Node: transfer fitting, set pieces, course doctor. tools/test-sets.js checks every set piece lands.
 - worlds.js: transforming scenery ('undertow', 'lanterns') and the Ink well ('vortex'), window frames, landing lights.
 - tools/course-kit.js + gen-undertow.js / gen-lanterns.js: describe pieces by speed, the kit solves slopes and drops. verifier/riders.js + tools/check-stage.js: judge a course start to finish.
-- docs/stage-transit.md, docs/stage-ink.md: the Transit, and the Ink well (look decisions, rules learned, open items). tools/shots/: render checks.
+- docs/stage-transit.md, docs/stage-ink.md: the Transit, and the Ink well (look decisions, rules learned, open items). docs/stage-home.md: Home (living room and kitchen block-out at true scale, artist slots, glTF model pipeline). tools/shots/: render checks.
 - Leaderboard (docs/leaderboard.md): Supabase project paper-snail-surf; the Edge Function supabase/functions/board replays every submitted run with a copy of the physics block (tools/board-build.js, run by stamp.js). After ANY physics change, redeploy it (command in the doc) or every submit fails as "old version".
 - docs/roadmap.md: current state, next steps, open questions. Read it first.
 - docs/decisions.md: decisions, measurements, feature plan, art direction. Read it before proposing design changes.

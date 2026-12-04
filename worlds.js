@@ -259,6 +259,143 @@ WORLDS.lanterns = function () {
   } };
 };
 
+// ================= HOME (block-out, 2026-12-04): a true-scale living room and kitchen around levels/home.json =================
+// A mockup for judging scale and composition before any real art: plain warm boxes at real furniture sizes. Rules (docs/stage-home.md): one scale (M units per metre),
+// ramps rest on furniture or hang from the ceiling on threads (never float), a closed room with walls, ceiling, windows and lamps.
+// Every stand-in is a group with a name (bookcase, sofa, lamp, ...): an artist's model with the same name replaces it (see homeSlots()).
+WORLDS.home = function () {
+  const M = 24000; // game units per metre: the snail is about 6 mm, the course drops 1.1 m and spans about 9 x 6.5 m
+  const rn = seeded(5150), L = courseLine(500), P = stageMeta.pieces || [];
+  const idx = n => P.findIndex(p => p.label && p.label.startsWith(n + ' '));
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, yLo = 1e9; for (const q of L.pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); yLo = Math.min(yLo, q.y); }
+  const FY = yLo - 0.08 * M, CY = FY + 2.6 * M; // floor just under the finish, ceiling 2.6 m above it
+  const RX0 = x0 - 0.8 * M, RX1 = x1 + 0.8 * M, RZ0 = z0 - 0.8 * M, RZ1 = z1 + 0.8 * M;
+  const mats = {}, mat = (c, e) => mats[c + '|' + (e || 0)] || (mats[c + '|' + (e || 0)] = e ? new THREE.MeshBasicMaterial({ color: c }) : new THREE.MeshLambertMaterial({ color: c }));
+  const C = { wood: 0x8a5838, woodDk: 0x5e3c2a, floor: 0x8a5a34, wall: 0xc9ad8c, trim: 0xe0d2bc, ceil: 0xb89a7a, sofa: 0x7d9270, pillow: 0xe0a060, rug: 0xb5563c, tile: 0xd6cbb8, cab: 0x5d7f78, top: 0xe8e0d0, fridge: 0xe9e5dc, metal: 0x8a8580, plate: 0xf4efe6, roll: 0xc98a4a, thread: 0x5a4030 };
+  const slots = []; globalThis.HOME_SLOTS = slots;
+  const group = name => { const g = new THREE.Group(); g.name = name; slots.push(g); addObj(g); return g; };
+  // a box with its bottom at y, turned to heading angle th (its d side runs along the heading)
+  const box = (g, w, h, d, x, y, z, th, col, e) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(col, e)); m.position.set(x, y + h / 2, z); m.rotation.y = th || 0; g.add(m); return m; };
+  const cyl = (g, r0, r1, h, x, y, z, col, e, seg) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg || 20), mat(col, e)); m.position.set(x, y + h / 2, z); g.add(m); return m; };
+  const frame = (r, u) => { const c = ridgeAt(r, u), h = r.h0 + (r.k || 0) * u, d = dirOf(h), rt = rightOf(h); return { x: c[0], z: c[1], y: r.oy + zOf(r, u), d, rt, th: Math.atan2(d[0], d[2]) }; };
+  const at = (f, along, across) => [f.x + f.d[0] * along + f.rt[0] * across, f.z + f.d[2] * along + f.rt[2] * across];
+  // is a footprint (circle of radius rad at x, z) free of the route below height top? `skip` = ramp indices allowed inside (the ramp it holds up)
+  const free = (x, z, rad, top, skip = []) => { for (const q of L.pts) { if (skip.includes(q.i) && q.y >= top - 50) continue; const dx = q.x - x, dz = q.z - z; if (dx * dx + dz * dz < rad * rad && q.y < top + 1500) return false; } return true; };
+  const held = new Set(); // ramps resting on something (the rest hang on threads)
+
+  { // the room: wooden floor, cream walls with a skirting board, ceiling
+    const g = group('room'), W = RX1 - RX0, D = RZ1 - RZ0, cx = (RX0 + RX1) / 2, cz = (RZ0 + RZ1) / 2, H = CY - FY;
+    box(g, W, 0.02 * M, D, cx, FY - 0.02 * M, cz, 0, C.floor); box(g, W, 0.02 * M, D, cx, CY, cz, 0, C.ceil);
+    for (const [w, d, x, z] of [[W, 0.1 * M, cx, RZ0], [W, 0.1 * M, cx, RZ1], [0.1 * M, D, RX0, cz], [0.1 * M, D, RX1, cz]]) { box(g, w, H, d, x, FY, z, 0, C.wall); box(g, w + 0.03 * M, 0.1 * M, d + 0.03 * M, x, FY, z, 0, C.trim); }
+  }
+  const iDoor = idx(6); let dn = [0, 1], dP = [0, 0]; // the doorway wall splits the living room from the kitchen
+  if (iDoor > 0) {
+    const e = ramps[iDoor - 1], s = ramps[iDoor], l = Math.hypot(s.sx - e.ex, s.sz - e.ez) || 1; dn = [(s.sx - e.ex) / l, (s.sz - e.ez) / l]; dP = [(s.sx + e.ex) / 2, (s.sz + e.ez) / 2];
+    const g = group('doorway'), t = [-dn[1], dn[0]], th = Math.atan2(t[0], t[1]) + Math.PI / 2, H = CY - FY, half = 0.45 * M, far = 3.2e5, dh = 2.1 * M;
+    const seg = (a, b, y, h, col, th2 = 0.12 * M) => { const m = (a + b) / 2; box(g, b - a, h, th2, dP[0] + t[0] * m, y, dP[1] + t[1] * m, th, col); };
+    seg(-far, -half, FY, H, C.wall); seg(half, far, FY, H, C.wall); seg(-half, half, FY + dh, H - dh, C.wall);
+    seg(-half - 0.08 * M, -half, FY, dh + 0.08 * M, C.trim, 0.16 * M); seg(half, half + 0.08 * M, FY, dh + 0.08 * M, C.trim, 0.16 * M); seg(-half - 0.08 * M, half + 0.08 * M, FY + dh, 0.08 * M, C.trim, 0.16 * M);
+    const k = group('kitchen_floor'), Q = [[-far, 0], [far, 0], [far, far], [-far, far]].map(([a, b]) => [dP[0] + t[0] * a + dn[0] * b, FY + 2, dP[1] + t[1] * a + dn[1] * b]), fg = new THREE.BufferGeometry();
+    fg.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap(j => Q[j]), 3)); fg.computeVertexNormals(); k.add(new THREE.Mesh(fg, new THREE.MeshLambertMaterial({ color: C.tile, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+  }
+  { // windows: golden hour in the living room, evening blue over the kitchen. Each pane is flat and opaque (no glow layers: phones speckle)
+    const win = (name, x, z, th, col, w, h, y) => { const g = group(name); box(g, w + 0.12 * M, h + 0.12 * M, 0.06 * M, x, y - 0.06 * M, z, th, C.trim); box(g, w, h, 0.07 * M, x, y, z, th, col, 1); box(g, 0.04 * M, h, 0.08 * M, x, y, z, th, C.trim); };
+    win('window_living', RX0 + (x1 - x0) * 0.12 + 0.9 * M, RZ0 + 0.06 * M, 0, 0xffd49a, 1.6 * M, 1.3 * M, FY + 0.85 * M);
+    win('window_kitchen', RX1 - 0.06 * M, RZ1 - (z1 - z0) * 0.3, Math.PI / 2, 0x8a9ac8, 1.3 * M, 1.0 * M, FY + 1.1 * M);
+  }
+  const iShelf = idx(1);
+  if (iShelf >= 0) { // the bookcase the run starts on
+    const r = ramps[iShelf], f = frame(r, r.L / 2), g = group('bookcase'), h = Math.min(r.oy + zOf(r, 0), r.ey) - FY, w = 1.3 * M, d = r.L * 0.97; /* no longer than its ramp: the next ramp starts lower, just past it */
+    box(g, w, h, d, f.x, FY, f.z, f.th, C.wood); held.add(iShelf);
+    const back = at(f, -d / 2 - 0.01 * M, 0); let y = FY + 0.12 * M;
+    while (y < FY + h - 0.3 * M) { let s = -w / 2 + 0.04 * M; while (s < w / 2 - 0.1 * M) { const bw = rn.in(0.02, 0.07) * M, bh = rn.in(0.18, 0.3) * M, p = [back[0] + f.rt[0] * (s + bw / 2), back[1] + f.rt[2] * (s + bw / 2)]; if (rn() > 0.12) box(g, bw, bh, 0.05 * M, p[0], y, p[1], f.th, rn.pick([0x8c3b2e, 0x2f5a6a, 0xc79a4a, 0x5a6e3a, 0x7a4a6a, 0xd8c8a8])); s += bw + (rn() < 0.1 ? rn.in(0.05, 0.15) * M : 0.004 * M); } y += rn.in(0.3, 0.36) * M; }
+  }
+  const iSofa = idx(2);
+  if (iSofa >= 0) { // the sofa: its back runs under the sofa ramp; a pillow props the ramp up where it sits above the back
+    const r = ramps[iSofa], f = frame(r, r.L / 2), g = group('sofa'), side = -(r.side || 1), len = Math.max(2.2 * M, r.L * 1.2), backTop = FY + 0.85 * M;
+    const p = (al, ac) => at(f, al, ac * side);
+    let q = p(0, 0); box(g, 0.22 * M, 0.85 * M, len, q[0], FY, q[1], f.th, C.sofa);
+    q = p(0, 0.5 * M); box(g, 0.8 * M, 0.42 * M, len, q[0], FY, q[1], f.th, C.sofa);
+    q = p(0, 0.45 * M); box(g, 0.62 * M, 0.12 * M, len - 0.4 * M, q[0], FY + 0.42 * M, q[1], f.th, 0x8fa480);
+    for (const s of [-1, 1]) { q = p(s * (len / 2 - 0.1 * M), 0.4 * M); box(g, 1.0 * M, 0.62 * M, 0.2 * M, q[0], FY, q[1], f.th, C.sofa); }
+    g.children.forEach(m => m.userData.body = true); g.userData.fit = { x: f.x, z: f.z, y: FY, along: [f.d[0], f.d[2]], front: [f.rt[0] * side, f.rt[2] * side], back: 0.11 * M }; // a model named sofa takes the body's place; the pillows stay
+    for (const u of [r.L * rn.in(0.2, 0.3), r.L * rn.in(0.62, 0.8)]) { const ff = frame(r, u), gap = ff.y - backTop; if (gap > 0 && gap < 0.4 * M) box(g, 0.42 * M, gap, 0.36 * M, ff.x, backTop, ff.z, ff.th + rn.in(-0.2, 0.2), C.pillow); }
+    held.add(iSofa);
+  }
+  const iLamp = idx(3);
+  if (iLamp >= 0 && ramps[iLamp].k) { // the floor lamp at the centre of the great sweep; its light comes on as the day goes
+    const r = ramps[iLamp], x = r.cx, z = r.cz, g = group('floor_lamp'), top = FY + 1.65 * M;
+    if (free(x, z, 0.3 * M, top + 0.3 * M)) {
+      cyl(g, 0.16 * M, 0.17 * M, 0.03 * M, x, FY, z, C.metal); cyl(g, 0.016 * M, 0.016 * M, 1.45 * M, x, FY, z, C.metal, 0, 8);
+      cyl(g, 0.13 * M, 0.24 * M, 0.3 * M, x, top - 0.25 * M, z, 0xf6d9a0, 1);
+      const pl = new THREE.PointLight(0xffb060, 0, 5 * M, 1); pl.position.set(x, top - 0.3 * M, z); g.add(pl); g.userData.light = pl;
+    }
+  }
+  const iTable = idx(4);
+  if (iTable >= 0) { // the coffee table on a rug, under the two long transfers
+    const a = ramps[iTable], b = ramps[iTable + 1] || a, f = frame(a, a.L), g = group('coffee_table'), x = (a.sx + b.ex) / 2, z = (a.sz + b.ez) / 2, top = FY + 0.45 * M;
+    box(g, 1.8 * M, 0.012 * M, 2.5 * M, x + 0.2 * M, FY, z - 0.1 * M, f.th + 0.12, C.rug);
+    if (free(x, z, 0.7 * M, top)) { box(g, 0.62 * M, 0.04 * M, 1.15 * M, x, top - 0.04 * M, z, f.th + 0.05, C.wood); for (const [s, t] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const c = [x + f.rt[0] * s * 0.26 * M + f.d[0] * t * 0.52 * M, z + f.rt[2] * s * 0.26 * M + f.d[2] * t * 0.52 * M]; box(g, 0.04 * M, 0.41 * M, 0.04 * M, c[0], FY, c[1], f.th, C.woodDk); } }
+  }
+  const iRec = idx(5);
+  if (iRec >= 0) { // a low sideboard the record-player ramp rests on, the record player beside the ramp
+    const r = ramps[iRec], f = frame(r, r.L / 2), g = group('sideboard'), top = Math.min(r.oy + zOf(r, 0), r.ey), len = Math.min(1.6 * M, r.L * 0.92);
+    box(g, 1.0 * M, top - FY, len, f.x, FY, f.z, f.th, C.woodDk); held.add(iRec);
+    const side = r.side || 1, q = at(f, -len * 0.15, side * (r.W + 0.26 * M)); box(g, 0.42 * M, 0.11 * M, 0.35 * M, q[0], top, q[1], f.th + 0.08, 0x3a2a24);
+    cyl(g, 0.15 * M, 0.15 * M, 0.008 * M, q[0], top + 0.11 * M, q[1], 0x141010);
+  }
+  const iCounter = idx(7), iStool = idx(8), iFridge = idx(9);
+  if (iCounter >= 0) { // kitchen cabinets and worktop beside the counter ramps (the ramps run along the cabinet fronts, below the worktop)
+    const g = group('counter'), end = iStool > iCounter ? iStool : iCounter + 3;
+    for (let i = iCounter; i < end && i < ramps.length; i++) { const r = ramps[i], side = -(r.side || 1), step = 0.6 * M;
+      for (let u = step / 2; u < r.L; u += step) { const f = frame(r, u), off = side * (r.W + 0.05 * M + 0.3 * M), q = at(f, 0, off); if (!free(q[0], q[1], 0.42 * M, FY + 0.92 * M)) continue;
+        box(g, 0.6 * M, 0.86 * M, step * 0.985, q[0], FY, q[1], f.th, C.cab); const t = at(f, 0, off - side * 0.03 * M); box(g, 0.66 * M, 0.04 * M, step, t[0], FY + 0.86 * M, t[1], f.th, C.top); } }
+  }
+  if (iStool >= 0) { // bar stools straddling the stool ramps: you ride between their legs
+    const g = group('stools'), end = iFridge > iStool ? iFridge : iStool + 3; let n = 0;
+    for (let i = iStool; i < end && i < ramps.length; i++) { const r = ramps[i]; for (const u of [r.L * rn.in(0.25, 0.45), r.L * rn.in(0.6, 0.9)]) { if (rn() < 0.3 || n >= 4) continue; const f = frame(r, u), seat = FY + 0.76 * M, legs = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => at(f, a * 0.17 * M, b * 0.19 * M));
+      if (!legs.every(c => free(c[0], c[1], 0.03 * M + 600, seat, []))) continue; for (const c of legs) cyl(g, 0.012 * M, 0.016 * M, 0.74 * M, c[0], FY, c[1], C.metal, 0, 8);
+      if (free(f.x, f.z, 0.22 * M, seat + 0.05 * M + 2000, [])) cyl(g, 0.2 * M, 0.19 * M, 0.05 * M, f.x, seat, f.z, C.wood); n++; } }
+  }
+  if (iFridge >= 0) { // the fridge, beside the top of the plunge, a few magnets on the side you pass
+    const r = ramps[Math.min(ramps.length - 1, iFridge + 1)], f = frame(r, Math.min(r.L * 0.12, 0.3 * M)), side = -(r.side || 1), off = side * (r.W + 0.12 * M + 0.375 * M), q = at(f, 0, off), g = group('fridge');
+    if (free(q[0], q[1], 0.5 * M, FY + 1.85 * M)) { box(g, 0.75 * M, 1.82 * M, 0.72 * M, q[0], FY, q[1], f.th, C.fridge); box(g, 0.77 * M, 0.01 * M, 0.74 * M, q[0], FY + 1.18 * M, q[1], f.th, C.metal);
+      for (let k = 0; k < 6; k++) { const m = at(f, rn.in(-0.28, 0.28) * M, off - side * 0.38 * M); box(g, rn.in(0.04, 0.09) * M, rn.in(0.04, 0.08) * M, 0.012 * M, m[0], FY + rn.in(1.25, 1.7) * M, m[1], f.th + Math.PI / 2, rn.pick([0xd8483a, 0x3a7ad8, 0xf0c040, 0x48a860])); } }
+  }
+  { // the finish: a plate with a cinnamon roll, on the floor past the end of the last ramp
+    const g = group('plate'), x = fin.x + fin.dir[0] * 0.12 * M, z = fin.z + fin.dir[2] * 0.12 * M;
+    cyl(g, 0.15 * M, 0.12 * M, 0.018 * M, x, FY, z, C.plate, 0, 32); const tr = new THREE.Mesh(new THREE.TorusGeometry(0.045 * M, 0.022 * M, 10, 28), mat(C.roll)); tr.rotation.x = -Math.PI / 2; tr.position.set(x, FY + 0.04 * M, z); g.add(tr); cyl(g, 0.03 * M, 0.03 * M, 0.045 * M, x, FY + 0.018 * M, z, 0xb07438);
+  }
+  { // every ramp not resting on furniture hangs from the ceiling on two threads (a paper mobile), unless the route passes over the thread
+    const g = group('threads'), tm = mat(C.thread);
+    ramps.forEach((r, i) => { if (held.has(i) || r.tube) return; for (const u of [r.L * rn.in(0.15, 0.35), r.L * rn.in(0.6, 0.85)]) { const f = frame(r, u), y = f.y + r.H;
+      if (!L.pts.every(q => q.i === i || (q.x - f.x) ** 2 + (q.z - f.z) ** 2 > 900 * 900 || q.y < y)) continue; const m = new THREE.Mesh(new THREE.CylinderGeometry(40, 40, CY - y, 4), tm); m.position.set(f.x, (y + CY) / 2, f.z); g.add(m); } });
+  }
+  // real models in place of their stand-ins (pipeline test 2026-12-04: Poly Haven's Sofa 02, CC0). ?blockout shows only the boxes.
+  if (!/[?&]blockout/.test(location.search)) homeModels({ sofa: 'art/models/sofa_02/sofa_02_1k.gltf' }, M);
+  // light: the game's own sky and sun lights only (an extra warm light blew the toon ramps out to white); the lamp adds a little as the day goes
+  const lamp = slots.find(s => s.name === 'floor_lamp');
+  return { update() {
+    const p = Math.max(0, Math.min(1, (dayP - 0.2) / 0.3)); if (lamp && lamp.userData.light) lamp.userData.light.intensity = 0.7 * p;
+  } };
+};
+// Loads glTF models (Blender's export format) into the Home stand-in slots of the same name. A model is in metres, +Y up, its width along X and its front facing +Z (Blender's
+// glTF export with +Y up gives this). It is scaled to game units (M per metre), turned so its width runs along the slot's `along` and its front faces `front`, set on the floor,
+// with its back edge `back` behind the slot's point (a sofa back under its ramp). The stand-in's body boxes are hidden once the model is in; anything else in the slot stays.
+function gltfLoader(cb) { if (THREE.GLTFLoader) return cb(new THREE.GLTFLoader()); const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js'; s.onload = () => cb(new THREE.GLTFLoader()); s.onerror = () => console.warn('GLTFLoader failed to load'); document.head.appendChild(s); }
+function homeModels(list, M) {
+  gltfLoader(loader => { for (const name in list) { const g = (globalThis.HOME_SLOTS || []).find(s => s.name === name), fit = g && g.userData.fit; if (!fit) continue;
+    loader.load(list[name], gl => { if (!g.parent) return; /* the level was rebuilt meanwhile */
+      const model = gl.scene; model.traverse(o => { if (!o.isMesh) return; const m = o.material, map = m.map; if (map) map.encoding = THREE.LinearEncoding; /* like the game's other textures */ o.material = new THREE.MeshLambertMaterial({ map, color: map ? 0xffffff : m.color }); }); /* glTF's PBR material rendered black here (no environment light) and costs more on a phone; light is meant to be baked into the colour map in Blender */
+      model.scale.setScalar(M); model.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(model), c = b.getCenter(new THREE.Vector3()); model.position.set(-c.x, -b.min.y, -c.z);
+      const holder = new THREE.Group(); holder.name = name + '_model'; holder.add(model); let a = Math.atan2(-fit.along[1], fit.along[0]); if (Math.sin(a) * fit.front[0] + Math.cos(a) * fit.front[1] < 0) a += Math.PI; /* local +Z (the front) turns to (sin a, cos a) */ holder.rotation.y = a;
+      const k = (b.max.z - b.min.z) / 2 - (fit.back || 0); holder.position.set(fit.x + fit.front[0] * k, fit.y, fit.z + fit.front[1] * k); g.add(holder);
+      for (const m of g.children) if (m.userData.body) m.visible = false;
+    }, undefined, e => console.warn('model', name, e)); } });
+}
+// Each named stand-in of the Home block-out, for swapping in an artist's models (same name = same slot) and for exporting the scene.
+function homeSlots() { return (globalThis.HOME_SLOTS || []).map(g => g.name); }
+
 // ================= THE INK: a dark well. The course winds down it in a great spiral; at the bottom a pillar of light stands in a lake of ink, in view from the first second =================
 WORLDS.vortex = function () {
   const rn = seeded(31337), L = courseLine(), thin = LITE ? 0.5 : 1, uni = [];
