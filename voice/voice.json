@@ -1,298 +1,276 @@
 {
+ "start": [
+  {
+   "f": "start1.m4a",
+   "src": "Run-start 3.00-3.42",
+   "len": 0.42
+  },
+  {
+   "f": "start2.m4a",
+   "src": "Run-start 12.05-12.76",
+   "len": 0.71
+  },
+  {
+   "f": "start3.m4a",
+   "src": "Run-start 17.97-18.48",
+   "len": 0.51
+  },
+  {
+   "f": "start4.m4a",
+   "src": "Run-start 21.71-22.02",
+   "len": 0.31
+  },
+  {
+   "f": "start5.m4a",
+   "src": "Run-start 25.66-26.16",
+   "len": 0.5
+  }
+ ],
+ "land": [
+  {
+   "f": "land1.m4a",
+   "src": "Landing_on_a_ramp_2 4.98-5.62",
+   "len": 0.64
+  },
+  {
+   "f": "land2.m4a",
+   "src": "Landing_on_a_ramp_2 12.53-12.98",
+   "len": 0.46
+  },
+  {
+   "f": "land3.m4a",
+   "src": "Landing_on_a_ramp_2 14.57-15.11",
+   "len": 0.54
+  },
+  {
+   "f": "land4.m4a",
+   "src": "Landing_on_a_ramp_2 20.25-20.70",
+   "len": 0.45
+  },
+  {
+   "f": "land5.m4a",
+   "src": "Landing_on_a_ramp_2 23.48-24.06",
+   "len": 0.58
+  },
+  {
+   "f": "land6.m4a",
+   "src": "Landing_on_a_ramp_2 26.95-27.39",
+   "len": 0.44
+  }
+ ],
  "air": [
   {
    "f": "air1.m4a",
-   "src": "Bing_jump-long_air 0.65-1.09",
-   "len": 0.65
-  },
-  {
-   "f": "air2.m4a",
-   "src": "Bing_jump-long_air 2.20-3.23",
-   "len": 1.24
-  },
-  {
-   "f": "air3.m4a",
-   "src": "Bing_jump-long_air 4.07-5.04",
+   "src": "Bing_jump-long_air 4.01-5.19",
    "len": 1.18
   },
   {
-   "f": "air4.m4a",
-   "src": "Bing_jump-long_air 9.37-10.54",
+   "f": "air2.m4a",
+   "src": "Bing_jump-long_air 9.31-10.69",
    "len": 1.38
   },
   {
-   "f": "air5.m4a",
-   "src": "Bing_jump-long_air 13.15-14.52",
+   "f": "air3.m4a",
+   "src": "Bing_jump-long_air 13.09-14.67",
    "len": 1.58
   },
   {
-   "f": "air6.m4a",
-   "src": "Bing_jump-long_air 17.97-18.84",
+   "f": "air4.m4a",
+   "src": "Bing_jump-long_air 17.91-18.99",
    "len": 1.08
   },
   {
-   "f": "air7.m4a",
-   "src": "Bing_jump-long_air 25.24-25.86",
+   "f": "air5.m4a",
+   "src": "Bing_jump-long_air 25.18-26.01",
    "len": 0.83
   },
   {
-   "f": "air8.m4a",
-   "src": "Bing_jump-long_air 30.08-31.00",
-   "len": 1.13
+   "f": "air6.m4a",
+   "src": "Bing_jump-long_air 30.05-31.15",
+   "len": 1.1
+  }
+ ],
+ "gate": [
+  {
+   "f": "gate1.m4a",
+   "src": "Hitting_a_gate 3.47-4.12",
+   "len": 0.65
+  },
+  {
+   "f": "gate2.m4a",
+   "src": "Hitting_a_gate 7.67-8.22",
+   "len": 0.55
+  },
+  {
+   "f": "gate3.m4a",
+   "src": "Hitting_a_gate 20.32-20.98",
+   "len": 0.66
+  },
+  {
+   "f": "gate4.m4a",
+   "src": "Hitting_a_gate 37.49-38.23",
+   "len": 0.74
+  }
+ ],
+ "rocket": [
+  {
+   "f": "rocket1.m4a",
+   "src": "Rocket_boost 7.25-9.51",
+   "len": 2.26
+  },
+  {
+   "f": "rocket2.m4a",
+   "src": "Rocket_boost 20.48-21.52",
+   "len": 1.04
+  },
+  {
+   "f": "rocket3.m4a",
+   "src": "Rocket_boost 22.42-24.08",
+   "len": 1.66
+  },
+  {
+   "f": "rocket4.m4a",
+   "src": "Rocket_boost 28.07-31.45",
+   "len": 3.38
+  },
+  {
+   "f": "rocket5.m4a",
+   "src": "Rocket_boost 35.76-36.46",
+   "len": 0.7
+  },
+  {
+   "f": "rocket6.m4a",
+   "src": "Rocket_boost 36.69-38.04",
+   "len": 1.35
+  }
+ ],
+ "speed": [
+  {
+   "f": "speed1.m4a",
+   "src": "High_speed 20.15-24.70",
+   "len": 4.55
+  },
+  {
+   "f": "speed2.m4a",
+   "src": "High_speed 28.58-29.38",
+   "len": 0.8
+  },
+  {
+   "f": "speed3.m4a",
+   "src": "High_speed 33.18-34.38",
+   "len": 1.2
   }
  ],
  "fall": [
   {
    "f": "fall1.m4a",
-   "src": "Falling 0.68-1.41",
-   "len": 0.94
-  },
-  {
-   "f": "fall2.m4a",
-   "src": "Falling 4.86-6.62",
+   "src": "Falling 4.80-6.77",
    "len": 1.97
   },
   {
+   "f": "fall2.m4a",
+   "src": "Falling 12.33-13.85",
+   "len": 1.52
+  },
+  {
    "f": "fall3.m4a",
-   "src": "Falling 12.39-14.22",
-   "len": 2.04
-  },
-  {
-   "f": "fall4.m4a",
-   "src": "Falling 21.02-22.14",
-   "len": 1.33
-  },
-  {
-   "f": "fall5.m4a",
-   "src": "Falling 34.30-36.12",
+   "src": "Falling 34.24-36.27",
    "len": 2.03
   },
   {
-   "f": "fall6.m4a",
-   "src": "Falling 42.09-43.68",
-   "len": 1.8
-  },
-  {
-   "f": "fall7.m4a",
-   "src": "Falling 56.10-57.99",
+   "f": "fall4.m4a",
+   "src": "Falling 56.04-58.14",
    "len": 2.1
   }
  ],
  "finish": [
   {
    "f": "finish1.m4a",
-   "src": "Finish 0.96-1.55",
-   "len": 0.8
+   "src": "Finish 7.75-9.82",
+   "len": 2.07
   },
   {
    "f": "finish2.m4a",
-   "src": "Finish 14.53-15.76",
-   "len": 1.44
-  },
-  {
-   "f": "finish3.m4a",
-   "src": "Finish 16.49-17.75",
+   "src": "Finish 16.43-17.90",
    "len": 1.47
   },
   {
-   "f": "finish4.m4a",
-   "src": "Finish 20.75-21.83",
-   "len": 1.29
-  },
-  {
-   "f": "finish5.m4a",
-   "src": "Finish 22.39-23.54",
-   "len": 1.36
-  },
-  {
-   "f": "finish6.m4a",
-   "src": "Finish 34.10-34.85",
-   "len": 0.96
-  },
-  {
-   "f": "finish7.m4a",
-   "src": "Finish 35.19-35.89",
-   "len": 0.91
-  },
-  {
-   "f": "finish8.m4a",
-   "src": "Finish 38.85-41.15",
+   "f": "finish3.m4a",
+   "src": "Finish 38.79-41.30",
    "len": 2.51
   },
   {
-   "f": "finish9.m4a",
-   "src": "Finish 46.04-46.43",
+   "f": "finish4.m4a",
+   "src": "Finish 45.98-46.58",
    "len": 0.6
   },
   {
-   "f": "finish10.m4a",
-   "src": "Finish 47.19-47.59",
+   "f": "finish5.m4a",
+   "src": "Finish 47.13-47.74",
    "len": 0.61
   },
   {
-   "f": "finish11.m4a",
-   "src": "Finish 56.77-58.45",
-   "len": 1.89
+   "f": "finish6.m4a",
+   "src": "Finish 52.30-56.05",
+   "len": 3.75
   }
  ],
- "speed": [
-  {
-   "f": "speed1.m4a",
-   "src": "High_speed 2.54-3.40",
-   "len": 1.07
+ "_fx": {
+  "start": {
+   "pitch": 4.6,
+   "vary": 1.4,
+   "vol": -12.5,
+   "hp": 800,
+   "lp": 7100
   },
-  {
-   "f": "speed2.m4a",
-   "src": "High_speed 4.02-5.19",
-   "len": 1.38
+  "land": {
+   "pitch": 4.5,
+   "vary": 1.5,
+   "vol": -7,
+   "hp": 220,
+   "lp": 10000
   },
-  {
-   "f": "speed3.m4a",
-   "src": "High_speed 28.64-29.23",
-   "len": 0.8
+  "air": {
+   "pitch": 8.1,
+   "vary": 1.5,
+   "vol": -17,
+   "hp": 930,
+   "lp": 7000
   },
-  {
-   "f": "speed4.m4a",
-   "src": "High_speed 33.24-34.23",
-   "len": 1.2
+  "gate": {
+   "pitch": 4.5,
+   "vary": 1.5,
+   "vol": -11,
+   "hp": 320,
+   "lp": 7000
   },
-  {
-   "f": "speed5.m4a",
-   "src": "High_speed 36.08-36.40",
-   "len": 0.38
+  "rocket": {
+   "pitch": 2.9,
+   "vary": 1.5,
+   "vol": -16.5,
+   "hp": 270,
+   "lp": 3400
+  },
+  "speed": {
+   "pitch": 6.5,
+   "vary": 1.5,
+   "vol": -7,
+   "hp": 320,
+   "lp": 14500
+  },
+  "fall": {
+   "pitch": 4.5,
+   "vary": 1.5,
+   "vol": 0,
+   "hp": 320,
+   "lp": 7000
+  },
+  "finish": {
+   "pitch": 4.2,
+   "vary": 1.5,
+   "vol": -5.5,
+   "hp": 320,
+   "lp": 7000
   }
- ],
- "gate": [
-  {
-   "f": "gate1.m4a",
-   "src": "Hitting_a_gate 0.31-0.96",
-   "len": 0.86
-  },
-  {
-   "f": "gate2.m4a",
-   "src": "Hitting_a_gate 3.53-3.97",
-   "len": 0.65
-  },
-  {
-   "f": "gate3.m4a",
-   "src": "Hitting_a_gate 7.73-8.07",
-   "len": 0.55
-  },
-  {
-   "f": "gate4.m4a",
-   "src": "Hitting_a_gate 20.38-20.83",
-   "len": 0.66
-  },
-  {
-   "f": "gate5.m4a",
-   "src": "Hitting_a_gate 37.55-38.08",
-   "len": 0.74
-  }
- ],
- "land": [
-  {
-   "f": "land1.m4a",
-   "src": "Landing_on_a_ramp_2 0.95-2.39",
-   "len": 1.65
-  },
-  {
-   "f": "land2.m4a",
-   "src": "Landing_on_a_ramp_2 5.04-5.47",
-   "len": 0.64
-  },
-  {
-   "f": "land3.m4a",
-   "src": "Landing_on_a_ramp_2 12.59-12.83",
-   "len": 0.45
-  },
-  {
-   "f": "land4.m4a",
-   "src": "Landing_on_a_ramp_2 14.63-14.96",
-   "len": 0.54
-  },
-  {
-   "f": "land5.m4a",
-   "src": "Landing_on_a_ramp_2 20.31-20.62",
-   "len": 0.52
-  },
-  {
-   "f": "land6.m4a",
-   "src": "Landing_on_a_ramp_2 23.42-23.91",
-   "len": 0.7
-  },
-  {
-   "f": "land7.m4a",
-   "src": "Landing_on_a_ramp_2 27.01-27.24",
-   "len": 0.44
-  }
- ],
- "rocket": [
-  {
-   "f": "rocket1.m4a",
-   "src": "Rocket_boost 0.51-1.46",
-   "len": 1.16
-  },
-  {
-   "f": "rocket2.m4a",
-   "src": "Rocket_boost 7.16-9.36",
-   "len": 2.41
-  },
-  {
-   "f": "rocket3.m4a",
-   "src": "Rocket_boost 20.29-21.37",
-   "len": 1.29
-  },
-  {
-   "f": "rocket4.m4a",
-   "src": "Rocket_boost 22.48-23.93",
-   "len": 1.66
-  },
-  {
-   "f": "rocket5.m4a",
-   "src": "Rocket_boost 35.82-36.31",
-   "len": 0.7
-  },
-  {
-   "f": "rocket6.m4a",
-   "src": "Rocket_boost 36.75-37.89",
-   "len": 1.35
-  }
- ],
- "start": [
-  {
-   "f": "start1.m4a",
-   "src": "Run-start 0.18-0.92",
-   "len": 0.95
-  },
-  {
-   "f": "start2.m4a",
-   "src": "Run-start 3.06-3.27",
-   "len": 0.42
-  },
-  {
-   "f": "start3.m4a",
-   "src": "Run-start 12.11-12.61",
-   "len": 0.71
-  },
-  {
-   "f": "start4.m4a",
-   "src": "Run-start 18.03-18.33",
-   "len": 0.51
-  },
-  {
-   "f": "start5.m4a",
-   "src": "Run-start 21.77-22.00",
-   "len": 0.44
-  },
-  {
-   "f": "start6.m4a",
-   "src": "Run-start 25.72-26.01",
-   "len": 0.5
-  },
-  {
-   "f": "start7.m4a",
-   "src": "Run-start 26.92-27.20",
-   "len": 0.42
-  }
- ]
+ }
 }

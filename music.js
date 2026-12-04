@@ -234,8 +234,9 @@
   // ---------- snail voice (recorded takes, voice/*.m4a listed in voice/voice.json) ----------
   // play(kind) picks a random take of that kind (never the same one twice in a row) and cuts off the line still playing, so lines never pile up.
   // TESTING: every event plays. For release add a cooldown (about 3 s) and a chance per event.
+  const VV = 3; // bump after re-cutting voice/ (Safari caches the clips)
   const vRaw = {}, vBuf = {}, vLast = {}; let vSrc = null, vFx = {};
-  fetch('voice/voice.json?v=2').then(r => r.json()).then(m => { vFx = m._fx || {}; delete m._fx; for (const k in m) vRaw[k] = m[k].map(x => fetch('voice/' + x.f).then(r => r.arrayBuffer()).catch(() => null)); }).catch(() => {});
+  fetch('voice/voice.json?v=' + VV).then(r => r.json()).then(m => { vFx = m._fx || {}; delete m._fx; for (const k in m) vRaw[k] = m[k].map(x => fetch('voice/' + x.f + '?v=' + VV).then(r => r.arrayBuffer()).catch(() => null)); }).catch(() => {});
   async function vGet(k, i) { // decoded lazily: decodeAudioData needs the context, which exists only after the first touch
     const key = k + i; if (vBuf[key] !== undefined) return vBuf[key];
     vBuf[key] = null; const ab = await vRaw[k][i]; if (!ab || !ctx) { delete vBuf[key]; return null; }
