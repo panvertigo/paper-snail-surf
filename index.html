@@ -18,6 +18,15 @@ canvas{display:block;touch-action:none}
 #timer{position:fixed;left:50%;top:12px;transform:translateX(-50%);font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 2px 6px #000a;pointer-events:none}
 #best,#prog{position:fixed;left:12px;font-size:13px;opacity:.8;pointer-events:none;text-shadow:0 1px 4px #000a}
 #best{top:12px}#prog{top:30px}
+#wr{position:fixed;left:12px;top:48px;font-size:12px;opacity:.62;pointer-events:none;text-shadow:0 1px 4px #000a;font-variant-numeric:tabular-nums}
+#wr b{color:#ffd98a;font-weight:600}
+#board{position:fixed;left:50%;top:calc(50% + 74px);transform:translateX(-50%);background:#000a;padding:10px 14px;border-radius:12px;font-size:14px;text-align:center;max-width:82vw;line-height:1.45}
+#board[hidden]{display:none}
+#board input{width:120px;padding:7px 9px;border:0;border-radius:8px;background:#ffffff26;color:#fff;font-size:16px}
+#board button,#bdset button{padding:7px 12px;border:0;border-radius:8px;background:#3fc1c9;color:#000;font-size:14px;font-weight:600}
+#board small,#bdset{color:#9fb0c8;font-size:12px}
+#bdset input{width:110px;padding:5px 7px;border:0;border-radius:6px;background:#ffffff26;color:#fff;font-size:14px}
+#bdset ol{margin:4px 0 0;padding-left:22px;color:#fff}
 .btn{position:fixed;top:8px;width:40px;height:40px;border-radius:20px;border:0;background:#ffffff22;color:#fff;font-size:20px;backdrop-filter:blur(6px)}
 #restart{right:8px}#gear{right:56px}
 #msg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:17px;line-height:1.4;background:#000a;padding:14px 18px;border-radius:12px;max-width:80vw;pointer-events:none}
@@ -39,7 +48,7 @@ canvas{display:block;touch-action:none}
 #rkt{position:fixed;left:16px;bottom:58px;width:92px;height:8px;border-radius:4px;background:#ffffff22;overflow:hidden;pointer-events:none;opacity:.85}
 #rkt i{position:absolute;left:0;right:0;top:0;bottom:0;background:#7be495;transform-origin:left}
 #rkt span{display:none}
-#build{position:fixed;left:12px;top:48px;font-size:11px;opacity:.6;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000a}
+#build{position:fixed;left:12px;top:66px;font-size:11px;opacity:.6;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000a}
 #flash{position:fixed;inset:0;background:#f33;opacity:0;pointer-events:none;transition:opacity .3s}
 #sect{position:fixed;left:50%;top:64px;transform:translateX(-50%);display:flex;gap:4px;pointer-events:none;text-align:center;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000c}
 #sect[hidden]{display:none}
@@ -53,11 +62,13 @@ canvas{display:block;touch-action:none}
 <div id="sect" hidden></div>
 <div id="best"></div>
 <div id="prog"></div>
+<div id="wr"></div>
+<div id="board" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #226 2026-12-02 20:23</div>
+<div id="build">build #227 2026-12-03 20:10</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -76,6 +87,8 @@ canvas{display:block;touch-action:none}
   <input id="sfx" type="range" min="0" max="100" step="5">
   <label>Ghosts (your best run, other snails)</label>
   <div class="row" id="gh"><button data-g="1">show</button><button data-g="0">hide</button></div>
+  <label>Leaderboard</label>
+  <div id="bdset"></div>
   <label>Sector times<br><small style="color:#9fb0c8"><span style="color:#b14dff">best of all</span> · <span style="color:#2fd66f">your best</span> · <span style="color:#ffd400">slower</span></small></label>
   <div class="row" id="secs"><button data-s="1">show</button><button data-s="0">hide</button></div>
   <label>Camera</label>
@@ -113,7 +126,8 @@ try { // courses: #custom (the editor's Play), #course-<id> (my courses), #share
   if (/^#custom/.test(h)) { S = JSON.parse(localStorage.getItem('surf_custom_stage')); id = localStorage.getItem('surf_custom_id') || ''; }
   else if (/^#course-/.test(h)) { id = decodeURIComponent(h.slice(8)); S = Courses.get(id); }
   else if (/^#share-/.test(h)) { const c = h.slice(7); S = Courses.decode(c); let hh = 5381; for (let i = 0; i < c.length; i++) hh = ((hh * 33) ^ c.charCodeAt(i)) >>> 0; id = 's' + hh.toString(36); }
-  else if (/^#file-/.test(h)) { id = 'f_' + decodeURIComponent(h.slice(6)); S = Courses.readFileSync(decodeURIComponent(h.slice(6))); }
+  else if (/^#file-/.test(h)) { id = 'f_' + decodeURIComponent(h.slice(6)); S = Courses.readFileSync(decodeURIComponent(h.slice(6)));
+    let hh = 2166136261; const js = JSON.stringify(S); for (let i = 0; i < js.length; i++) { hh ^= js.charCodeAt(i); hh = Math.imul(hh, 16777619) >>> 0; } globalThis.SURF_CH = hh.toString(36); } /* the course's hash, before anything touches it: its leaderboard is tied to it */
   if (S) { globalThis.SURF_STAGE = S; globalThis.SURF_LEVEL = 'custom'; globalThis.SURF_COURSE = id; }
 } catch (e) { console.warn('could not load that course', e); }
 // ==PHYSICS START== (shared verbatim with the offline course verifier; needs a V class and finish/fail hooks)
@@ -2478,7 +2492,7 @@ function sectTick() { // once per physics tick of a counted run
 // Every run goes start to finish: a reset and a splat put you back at the same start. The only difference is the song, which a splat never touches.
 function toStart(keepMusic) {
   intro.on = false; rocket.cd = 0; rocket.t = -1;
-  sectStale = true; setLoop(false); flowReset(); ghostRec = []; ghostTick = 0; tRun = 0; trail.length = 0; aheadFin = false; flyStart = false; state = 'ready'; touchStrafe = cmd.touch = 0; cmd.pitch = 0; cmd.turn = 0;
+  if (Board) Board.reset(); sectStale = true; setLoop(false); flowReset(); ghostRec = []; ghostTick = 0; tRun = 0; trail.length = 0; aheadFin = false; flyStart = false; state = 'ready'; touchStrafe = cmd.touch = 0; cmd.pitch = 0; cmd.turn = 0;
   spawnOn(0); if (!stageMeta.dsts) pos.y += START_DROP; prevPos.copy(pos); mat.wait = !stageMeta.spawn && !stageMeta.park; mat.t = -1; setTheme(0, true); /* the drop starts with the nose 3 degrees right of the path: air steering flips direction when the nose is within about 3 degrees of the path, so a nose exactly on it makes the first small swipes do nothing or the wrong thing */ if (mat.wait) yaw -= 0.0175;
   if (!keepMusic) Music.stop(0.2); /* the song starts a moment after the snail lands on the first ramp, not on the tap; stopping first means no old audio under the new start */ musicArm = !keepMusic || !Music.playing; musicT = -1;
 }
@@ -2507,7 +2521,7 @@ function fireCannon() { // aim from the pad at the start along a ballistic arc, 
   loopG = 0.4; { const sp0 = Math.hypot(1, tan) * D / Math.sqrt(2 * (D * tan - dy) / (G0 * loopG)); if (sp0 > 7000) loopG = Math.max(0.2, 0.4 * (7000 / sp0) ** 2); } // very long courses: lighter still, so the shot stays under about 7000 u/s
   const g = G0 * loopG, tf = Math.sqrt(2 * (D * tan - dy) / g), vh = D / tf; // flight time and horizontal speed that land on the start; the angle is 42 degrees or steeper when the start is high
   pos.set(P0.x, P0.y + 30, P0.z); vel.set(hx / D * vh, tan * vh, hz / D * vh); yaw = Math.atan2(-hx, -hz); contactN = null; contactTicks = 0; lastTouched = 0; stuckTicks = 0; setLoop(true); loopFloor = P0.y - 4000; cannonT = { x: tx, y: ty, z: tz, left: tf + 3 };
-  flowReset(); ghostRec = []; ghostTick = 0; tRun = 0; trail.length = 0; aheadFin = false; touchStrafe = cmd.touch = 0; cmd.pitch = 0; cmd.turn = 0; flyStart = true; // a flying start is faster than the real start, so this run never sets a best
+  Board.reset(true); flowReset(); ghostRec = []; ghostTick = 0; tRun = 0; trail.length = 0; aheadFin = false; touchStrafe = cmd.touch = 0; cmd.pitch = 0; cmd.turn = 0; flyStart = true; // a flying start is faster than the real start, so this run never sets a best
   setTheme(0, true); Music.at(0); Sfx.portal(); fovKick += 20; showMsg(''); prevPos.copy(pos); hud();
 }
 function finish() {
@@ -2515,6 +2529,7 @@ function finish() {
   if (flow.score > flow.best) { flow.best = flow.score; flow.newBest = true; store.set('surf_style_L' + LKEY, String(Math.round(flow.score))); }
   const prev = best, pb = !flyStart && (!best || tRun < best), diff = prev ? (tRun - prev >= 0 ? '+' : '') + (tRun - prev).toFixed(2) : '';
   if (!flyStart && sectNow.length === 2) sectDone(); // sector 3 is judged against the old ghost, before this run replaces it
+  if (!flyStart) Board.finish(tRun);
   if (pb) { best = tRun; store.set(BK, best); store.set(GK, JSON.stringify(ghostRec)); sectRec.pb = sectNow.length === 3 ? sectNow.map(s => s.cs) : null; store.set(SK, JSON.stringify(sectRec)); }
   hud();
   // landed on the cannon side of the pad: the time is already counted, now you are shot back toward the start
@@ -2596,6 +2611,7 @@ for (const g of ['gesturestart', 'gesturechange', 'gestureend']) document.addEve
 document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('#settings')) e.preventDefault(); }, { passive: false });
 /* the settings panel must scroll and its sliders drag: blocking every touchmove made its lower half unreachable on iPhone */
 addEventListener('keydown', e => {
+  if (e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range') return; /* typing a name or code */
   if (e.key === 'a' || e.key === 'A') cmd.key = -1;
   if (e.key === 'd' || e.key === 'D') cmd.key = 1;
   if (e.key === 'ArrowLeft') turn(0.08); if (e.key === 'ArrowRight') turn(-0.08);
@@ -2611,6 +2627,84 @@ addEventListener('keyup', e => {
   if ((e.key === 'a' || e.key === 'A') && cmd.key === -1) cmd.key = 0;
   if ((e.key === 'd' || e.key === 'D') && cmd.key === 1) cmd.key = 0;
 });
+
+// ---------- Leaderboard (docs/leaderboard.md) ----------
+// The phone sends a finished run's inputs (one entry per tick); the server (Supabase project paper-snail-surf, Edge Function 'board') replays them with this same physics
+// (tools/board-build.js copies it) and records the time it gets, so a faked time cannot get on. Boards are per course file, physics version and air grip.
+// Names: a phone gets a secret 12-letter code the first time it picks a name; the code owns the name forever and brings it back on another phone (shown in settings).
+const PHYS_HASH = 'q7c82v'; /* written by tools/stamp.js: must match supabase/functions/board/physics.js */
+var Board = (() => { /* var: toStart() may run before this line on load */
+  const URL = 'https://pgudahghhjjccijfeldy.supabase.co', KEY = 'sb_publishable_FfmPI9OmB0qHfCrtwLyHvg_Kus-hdk2'; /* publishable key: public by design, the tables are closed to it */
+  const c = globalThis.SURF_COURSE || '', edit = /^#edit/.test(location.hash);
+  const course = edit || stageMeta.park ? null : LEVEL === 'custom' && /^f_[a-z0-9-]+$/.test(c) && globalThis.SURF_CH ? c.slice(2) : LEVEL === 5 && !c ? 'L5' : null;
+  const ch = course === 'L5' ? '-' : globalThis.SURF_CH, id = () => course + '|' + ch + '|' + PHYS_HASH + '|' + P.airaccel;
+  let key = store.get('surf_board_key'), tag = store.get('surf_board_tag'), wr = null, mine = null, top = null, wrNpc = null, pending = null, busy = false, note = '', gen = 0;
+  const T = [], F = []; let yaw0 = 0, carry = 0;
+  const fmt = ms => (ms / 1000).toFixed(2), esc = s => String(s).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';'), box = $('board');
+  const post = (path, body) => fetch(URL + path, { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY }, body: JSON.stringify(body) });
+  async function call(body) { const r = await post('/functions/v1/board', body), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'error ' + r.status); return j; }
+  async function rpc(fn, args) { const r = await post('/rest/v1/rpc/' + fn, args); if (!r.ok) throw new Error('board ' + r.status); return r.json(); }
+  const rle = a => { const o = []; for (let i = 0; i < a.length;) { let j = i; while (j < a.length && a[j] === a[i]) j++; o.push(j - i > 1 ? [a[i], j - i] : a[i]); i = j; } return o; };
+  function newKey() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = crypto.getRandomValues(new Uint8Array(12)); let s = ''; for (const x of b) s += A[x % A.length]; return s; }
+  function line() { // the one quiet line under your best: the record, and where you stand
+    const el = $('wr'); if (!course) { el.textContent = ''; return; }
+    if (!wr) { el.innerHTML = top ? 'Record: nobody yet' : ''; return; }
+    el.innerHTML = 'WR <b>' + fmt(wr.ms) + '</b> ' + esc(wr.tag) + (mine ? '  ·  you #' + mine.rank + (mine.ms > wr.ms ? ' +' + fmt(mine.ms - wr.ms) : '') : '');
+  }
+  function ghost() { // the record run as a pale gold snail (not when the record is yours: your own ghost already shows it)
+    if (!wr || !wr.ghost || wr.ghost.length < 18 || (tag && wr.tag === tag)) { if (wrNpc) { wrNpc.s = [0, -1e7, 0, 0, 100, 0, 0, -1e7, 0, 0, 100, 0]; wrNpc.n = 2; } return; }
+    if (!wrNpc) { wrNpc = makeNpc(0xffd27a, 1.25); wrNpc.g.traverse(m => { const ms = !m.material ? [] : Array.isArray(m.material) ? m.material : [m.material]; ms.forEach(q => { q.transparent = true; q.opacity = 0.5; }); }); wrNpc.ghost = true; npcs.racers.push(wrNpc); }
+    wrNpc.s = wr.ghost; wrNpc.n = wr.ghost.length / 6; warmNpcs();
+  }
+  async function load() {
+    if (!course) return;
+    try { const b = id(), [g, t, m] = await Promise.all([rpc('board_ghost', { b }), rpc('board_top', { b, n: 5 }), tag ? rpc('board_rank_of', { b, t: tag }) : []]);
+      wr = g[0] || null; top = t; mine = m[0] || null; line(); ghost(); settings();
+    } catch (e) { console.warn('leaderboard', e); }
+  }
+  function show(html) { box.innerHTML = html; box.hidden = !html; }
+  function ask(ms) { // first finish without a name: offer the board, once per run, never in the way
+    show('Put <b>' + fmt(ms) + '</b> on the leaderboard?<br><input id="bdname" maxlength="12" placeholder="your name" autocomplete="off" autocapitalize="off" spellcheck="false"> <button id="bdgo">Join</button>' + (note ? '<br><small>' + esc(note) + '</small>' : '') + '<br><small>Your name is yours forever.</small>');
+    const go = async () => { const v = $('bdname').value.trim(); if (!v || busy) return; busy = true; note = '';
+      try { const k = key || newKey(), r = await call({ op: 'claim', key: k, tag: v }); key = k; tag = r.tag; store.set('surf_board_key', key); store.set('surf_board_tag', tag); busy = false; settings(); if (pending) send(pending); else show(''); }
+      catch (e) { busy = false; note = e.message; ask(ms); } };
+    $('bdgo').onclick = go; $('bdname').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') go(); };
+  }
+  async function send(run) {
+    busy = true; const g0 = gen; show('<small>Checking your run…</small>');
+    try { const r = await call({ op: 'submit', key, course, ch, ph: PHYS_HASH, aa: P.airaccel, yaw: run.yaw, t: run.t, f: run.f }); pending = null; busy = false;
+      await load(); const first = mine && mine.rank === 1;
+      if (gen === g0) show(first ? '<b>World record!</b>' + (mine.total > 1 ? '<br><small>first of ' + mine.total + '</small>' : '') : '#' + r.rank + ' of ' + r.total + (wr ? '  ·  WR ' + fmt(wr.ms) + ' ' + esc(wr.tag) : ''));
+    } catch (e) { busy = false; if (gen === g0) show('<small>Leaderboard: ' + esc(e.message) + '</small>'); }
+  }
+  function settings() {
+    const el = $('bdset'); if (!el) return;
+    let h = tag ? 'You are <b style="color:#fff">' + esc(tag) + '</b>. Your code: <b style="color:#fff;user-select:all;-webkit-user-select:all">' + key.replace(/(....)(?=.)/g, '$1-') + '</b><br>It brings your name back on another phone or browser: keep it.'
+      : 'Finish a run to pick a name.<br>Have a code? <input id="bdcode" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false"> <button id="bdcgo">Use</button>';
+    if (course && top && top.length) h += '<ol>' + top.map(r => '<li>' + fmt(r.ms) + '  ' + esc(r.tag) + '</li>').join('') + '</ol>';
+    el.innerHTML = h;
+    if (!tag) $('bdcgo').onclick = async () => { const k = $('bdcode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); try { const r = await call({ op: 'whoami', key: k }); if (r.tag) { key = k; tag = r.tag; store.set('surf_board_key', key); store.set('surf_board_tag', tag); load(); } else $('bdcode').value = 'not found'; } catch (e) { $('bdcode').value = 'not found'; } settings(); };
+  }
+  return {
+    load, settings,
+    reset(keep) { // keep: the cannon shot after a finish (the finish box stays a few seconds, unless you are typing in it)
+      T.length = 0; F.length = 0; carry = 0;
+      if (!keep) { gen++; show(''); } else { const g0 = gen; setTimeout(() => { if (gen === g0 && state === 'run' && !(document.activeElement && document.activeElement.id === 'bdname')) show(''); }, 6000); }
+    },
+    tick() { // before each counted physics tick: rounds the turn to 1e-5 rad (the remainder carries over), so the run is exactly what the server replays
+      if (!T.length) yaw0 = yaw;
+      cmd.turn += carry; const q = Math.round(cmd.turn * 1e5); carry = cmd.turn - q / 1e5; cmd.turn = q / 1e5;
+      T.push(q); F.push((cmd.touch > 0 ? 2 : cmd.touch < 0 ? 0 : 1) + 3 * (cmd.key > 0 ? 2 : cmd.key < 0 ? 0 : 1) + (cmd.boost ? 9 : 0));
+    },
+    finish(t) { // a counted finish
+      if (!course || !T.length) return;
+      const run = { ms: Math.round(t * 100) * 10, yaw: yaw0, t: rle(T), f: rle(F) };
+      if (!tag) { if (!pending || run.ms < pending.ms) pending = run; ask(pending.ms); return; }
+      if (!mine || run.ms < mine.ms) send(run); else if (!busy) show('<small>#' + mine.rank + ' of ' + mine.total + '  ·  your board time ' + fmt(mine.ms) + '</small>');
+    },
+  };
+})();
+Board.load(); Board.settings();
 
 // ---------- UI ----------
 $('restart').onclick = e => { e.stopPropagation(); resetRun(); };
@@ -2650,7 +2744,7 @@ for (const id of ['lvl', 'diff']) $(id).addEventListener('click', e => {
   sel.onchange = () => { if (sel.value) { location.hash = sel.value; location.reload(); } }; sel.value = location.hash.slice(1);
   $('toedit').onclick = () => { location.hash = 'edit'; location.reload(); }; if (navigator.maxTouchPoints > 0) $('toedit').style.display = 'none'; // the editor is desktop only
 }
-document.querySelectorAll('#aa button').forEach(b => b.onclick = () => { P.airaccel = +b.dataset.v; store.set('surf_aa', P.airaccel); syncSettings(); });
+document.querySelectorAll('#aa button').forEach(b => b.onclick = () => { P.airaccel = +b.dataset.v; store.set('surf_aa', P.airaccel); syncSettings(); Board.load(); }); /* each air grip has its own leaderboard */
 $('sacc').oninput = e => { accAmt = e.target.value / 100; store.set('surf_acc', accAmt); syncSettings(); };
 $('sens').oninput = e => { P.sens = e.target.value / 1000; store.set('surf_sens_v2', P.sens); syncSettings(); };
 $('zoomd').oninput = e => { zoomD = +e.target.value / 100; store.set('surf_zoom', e.target.value); syncSettings(); };
@@ -2798,7 +2892,7 @@ function frame(now) {
   if (state === 'run' && mat.wait) { acc = 0; prevPos.copy(pos); } // the press frame itself: the arrival starts next frame
   else if (state === 'run') {
     acc += dt * gameSpeed; // sim runs faster than real time; timer and bests stay in sim seconds
-    while (acc >= P.dt && state === 'run') { prevPos.copy(pos); if (loopFly) guardRail(); step(); if (state === 'run' && loopFly) { if (contactN) setLoop(false); } else if (state === 'run') { tRun += P.dt; if (!flyStart) sectTick(); if (++ghostTick % 10 === 0) { const c = contactN || [0, 1, 0]; ghostRec.push(Math.round(pos.x), Math.round(pos.y), Math.round(pos.z), Math.round(c[0] * 100), Math.round(c[1] * 100), Math.round(c[2] * 100)); } } acc -= P.dt; }
+    while (acc >= P.dt && state === 'run') { prevPos.copy(pos); if (loopFly) guardRail(); else Board.tick(); step(); if (state === 'run' && loopFly) { if (contactN) setLoop(false); } else if (state === 'run') { tRun += P.dt; if (!flyStart) sectTick(); if (++ghostTick % 10 === 0) { const c = contactN || [0, 1, 0]; ghostRec.push(Math.round(pos.x), Math.round(pos.y), Math.round(pos.z), Math.round(c[0] * 100), Math.round(c[1] * 100), Math.round(c[2] * 100)); } } acc -= P.dt; }
   } else { acc = 0; prevPos.copy(pos); }
   if (musicArm && state === 'run') { let go = !!contactN; if (!go && vel.y < -200) { const sb = surfaceBelow(pos); go = !!sb && sb.t / -vel.y < 0.17; } if (go) { musicArm = false; Music.at(0); } } // the song starts just before the snail lands (the engine adds about 0.1 s and the track's first note is 70 ms in), so the first note lands with the snail
   rp.lerpVectors(prevPos, pos, state === 'run' ? acc / P.dt : 1);

@@ -1,0 +1,95 @@
+// @ts-nocheck
+// Leaderboard server. POST JSON { op, ... }:
+//   claim  { key, tag }  -> { tag }   ties a typed name to a phone's secret code, forever (the code is the recovery code: typing it on another phone brings the name back)
+//   whoami { key }       -> { tag }   (null when the code has no name yet)
+//   submit { key, course, ch, ph, aa, yaw, t, f } -> { ms, rank, total, best }
+//     The run is replayed here with the game's own physics (physics.js, copied from index.html by tools/board-build.js) and the time comes from that replay, never from the phone.
+//     course: a levels/<name>.json file name, or 'L5' (built in). ch: hash of the course file, ph: physics hash; both must match what is live, else the phone is out of date.
+//     yaw: heading at the first tick (you may turn before the start). t: turn per tick (radians x 1e5, integers), f: per tick (touch+1) + 3*(key+1) + 9*boost; both run-length coded: v, or [v, n] for n repeats.
+// Deploy: npx supabase functions deploy board --no-verify-jwt --project-ref pgudahghhjjccijfeldy
+import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { makeSim, PHYS } from './physics.js';
+
+const db = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
+const SITE = 'https://panvertigo.github.io/paper-snail-surf/';
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, apikey, authorization, x-client-info', 'access-control-allow-methods': 'POST, OPTIONS' };
+const out = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'content-type': 'application/json' } });
+const MAX_TICKS = 60000, START_DROP = 1600; // 10 minutes; START_DROP as in index.html toStart()
+// Names: 2 to 12 letters, digits, space, _ or -; a short blocklist (substring, case and leet folded).
+const BAD = ['fuck', 'shit', 'cunt', 'nigg', 'fag', 'rape', 'nazi', 'hitler', 'whore', 'slut', 'dick', 'cock', 'pussy', 'bitch', 'retard', 'kike', 'spic', 'chink', 'tranny', 'porn', 'anal', 'penis', 'vagina', 'cum', 'jizz', 'twat', 'wank'];
+function okTag(t) {
+  if (typeof t !== 'string' || !/^[A-Za-z0-9_\- ]{2,12}$/.test(t) || t.trim() !== t || /  /.test(t)) return false;
+  const s = t.toLowerCase().replace(/[0]/g, 'o').replace(/[1!]/g, 'i').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5/g, 's').replace(/7/g, 't').replace(/[^a-z]/g, '');
+  return !BAD.some(w => s.includes(w));
+}
+async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('surf:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+function fnv(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); }
+function unrle(a) { const o = []; if (!Array.isArray(a)) return null; for (const x of a) { if (Array.isArray(x)) { const [v, n] = x; if (!Number.isInteger(v) || !Number.isInteger(n) || n < 1 || o.length + n > MAX_TICKS) return null; for (let i = 0; i < n; i++) o.push(v); } else if (Number.isInteger(x)) { o.push(x); if (o.length > MAX_TICKS) return null; } else return null; } return o; }
+
+const courseCache = new Map(); // name -> { at, text }
+async function course(name) {
+  const c = courseCache.get(name); if (c && Date.now() - c.at < 60000) return c.text;
+  const r = await fetch(SITE + 'levels/' + name + '.json?b=' + Math.floor(Date.now() / 60000)); if (!r.ok) return null;
+  const text = await r.text(); courseCache.set(name, { at: Date.now(), text }); return text;
+}
+async function limited(who, max, mins) { // true when `who` made more than max requests in the last mins minutes
+  const since = new Date(Date.now() - mins * 60000).toISOString();
+  const { count } = await db.from('hits').select('*', { count: 'exact', head: true }).eq('who', who).gte('at', since);
+  await db.from('hits').insert({ who });
+  if (Math.random() < 0.02) await db.from('hits').delete().lt('at', new Date(Date.now() - 86400000).toISOString());
+  return (count || 0) >= max;
+}
+
+function replay(stage, level, aa, yaw, T, F) { // -> { ms, ticks, ghost } or { err }
+  globalThis.SURF_LEVEL = level; globalThis.SURF_STAGE = stage;
+  const G = makeSim(); G.P.airaccel = aa; G.spawnOn(0);
+  if (!G.stageMeta().dsts) G.pos.y += START_DROP; // same start as toStart() in the game
+  G.setYaw(yaw);
+  const ghost = []; let n = 0;
+  for (let i = 0; i < T.length; i++) {
+    const f = F[i]; G.cmd.turn = T[i] / 1e5; G.cmd.touch = f % 3 - 1; G.cmd.key = Math.floor(f / 3) % 3 - 1; G.cmd.boost = f >= 9 ? 1 : 0;
+    G.step(); const s = G.state();
+    if (s === 'done') { if (i !== T.length - 1) return { err: 'finished early' }; return { ms: i * 10, ticks: T.length, ghost }; }
+    if (s !== 'run') return { err: 'fell at tick ' + i };
+    if (++n % 10 === 0) { const c = G.contact() || [0, 1, 0]; ghost.push(Math.round(G.pos.x), Math.round(G.pos.y), Math.round(G.pos.z), Math.round(c[0] * 100), Math.round(c[1] * 100), Math.round(c[2] * 100)); }
+  }
+  return { err: 'did not finish' };
+}
+
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return out({ error: 'POST only' }, 405);
+  let q; try { q = await req.json(); } catch { return out({ error: 'bad json' }, 400); }
+  const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim();
+  if (await limited('ip:' + (await sha(ip)).slice(0, 16), 120, 10)) return out({ error: 'slow down' }, 429);
+  if (typeof q.key !== 'string' || !/^[A-Z2-9]{12}$/.test(q.key)) return out({ error: 'bad key' }, 400);
+  const kh = await sha(q.key);
+  if (q.op === 'whoami') { const { data } = await db.from('players').select('tag').eq('key_hash', kh).maybeSingle(); return out({ tag: data ? data.tag : null }); }
+  if (q.op === 'claim') {
+    const { data: me } = await db.from('players').select('tag').eq('key_hash', kh).maybeSingle(); if (me) return out({ tag: me.tag }); // already named: names are forever
+    if (!okTag(q.tag)) return out({ error: 'name not allowed' }, 400);
+    const { error } = await db.from('players').insert({ key_hash: kh, tag: q.tag });
+    if (error) return out({ error: error.code === '23505' ? 'name taken' : 'could not save' }, error.code === '23505' ? 409 : 500);
+    return out({ tag: q.tag });
+  }
+  if (q.op === 'submit') {
+    if (await limited('k:' + kh.slice(0, 16), 30, 10)) return out({ error: 'slow down' }, 429);
+    const { data: me } = await db.from('players').select('tag').eq('key_hash', kh).maybeSingle(); if (!me) return out({ error: 'no name' }, 400);
+    if (q.ph !== PHYS) return out({ error: 'old version: reload the game' }, 409);
+    if (![150, 400, 800].includes(q.aa) || typeof q.yaw !== 'number' || !isFinite(q.yaw)) return out({ error: 'bad run' }, 400);
+    let stage, level;
+    if (q.course === 'L5') { level = 5; stage = undefined; if (q.ch !== '-') return out({ error: 'bad course' }, 400); }
+    else { if (typeof q.course !== 'string' || !/^[a-z0-9-]{1,40}$/.test(q.course)) return out({ error: 'bad course' }, 400);
+      const text = await course(q.course); if (!text) return out({ error: 'unknown course' }, 404);
+      stage = JSON.parse(text); level = 'custom'; if (fnv(JSON.stringify(stage)) !== q.ch) return out({ error: 'course changed: reload the game' }, 409); }
+    const T = unrle(q.t), F = unrle(q.f); if (!T || !F || T.length !== F.length || !T.length || F.some(x => x < 0 || x > 17)) return out({ error: 'bad run' }, 400);
+    const r = replay(stage, level, q.aa, q.yaw, T, F); if (r.err) return out({ error: 'run did not check out (' + r.err + ')' }, 422);
+    const board = q.course + '|' + q.ch + '|' + PHYS + '|' + q.aa;
+    const { data: old } = await db.from('runs').select('ms').eq('board', board).eq('key_hash', kh).maybeSingle();
+    if (!old || r.ms < old.ms) { const { error } = await db.from('runs').upsert({ board, key_hash: kh, ms: r.ms, ticks: r.ticks, replay: { yaw: q.yaw, t: q.t, f: q.f }, ghost: r.ghost, created_at: new Date().toISOString() }); if (error) return out({ error: 'could not save' }, 500); }
+    const { data: rk } = await db.rpc('board_rank_of', { b: board, t: me.tag });
+    const row = rk && rk[0] || {};
+    return out({ ms: r.ms, best: row.ms, rank: row.rank, total: row.total, board });
+  }
+  return out({ error: 'unknown op' }, 400);
+});
