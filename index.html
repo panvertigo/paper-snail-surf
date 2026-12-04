@@ -85,7 +85,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #239 2026-12-03 22:57</div>
+<div id="build">build #240 2026-12-04 02:02</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -1933,7 +1933,7 @@ if (!/^#edit/.test(location.hash)) {
     const grp = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: cols[c1], side: THREE.DoubleSide, fog: false });
     const body = new THREE.Mesh(bg, mat), wl = new THREE.Mesh(wg, mat), wr = new THREE.Mesh(wg, mat); wr.scale.x = -1;
     const pl = new THREE.Group(), pr = new THREE.Group(); pl.add(wl); pr.add(wr); grp.add(body, pl, pr); grp.visible = false; scene.add(grp);
-    birds.push({ grp, pl, pr, mat, ca: new THREE.Color(cols[c1]), cb: new THREE.Color(cols[c2]), cw: 0.0004 + Math.random() * 0.0009, on: false, out: false, sc: 0 });
+    birds.push({ grp, pl, pr, mat, ca: new THREE.Color(cols[c1]), cb: new THREE.Color(cols[c2]), cw: 0.002 + Math.random() * 0.0019, on: false, out: false, sc: 0 });
   }
 }
 let birdK = 0, airH = 0, birdSpawn = 0, birdPeak = 0;
@@ -1974,7 +1974,7 @@ function updateBirds(now, speed, dt) { // joins you only on a big launch: airbor
     // Nose along its own flight path, banking into its own turn (sideways acceleration), both eased so it does not twitch.
     const hs = Math.hypot(b.vx, b.vz); if (hs > 50) { const hy = Math.atan2(-b.vx, -b.vz); let d = hy - b.yaw; d -= 6.2832 * Math.round(d / 6.2832); b.yaw += d * (1 - Math.exp(-dt * 6)); }
     const lat = hs > 50 ? (ax * b.vz - az * b.vx) / hs : 0, bk = Math.max(-0.8, Math.min(0.8, -lat / 3000)); b.bank += (bk - b.bank) * (1 - Math.exp(-dt * 4));
-    b.mat.color.copy(b.ca).lerp(b.cb, 0.5 + 0.5 * Math.sin(now * b.cw + b.p * 3)); /* slow shimmer between its two colours */
+    b.mat.color.copy(b.ca).lerp(b.cb, 0.5 + 0.5 * Math.sin(now * b.cw + b.p * 3)); /* shimmer between its two colours, a full cycle every 1.6 to 3.1 s (flights are short) */
     b.grp.rotation.set(0, b.yaw, b.bank); b.grp.scale.setScalar(b.span * birdK * b.sc); b.grp.visible = !intro.on;
     const burst = Math.max(0, Math.sin(now / 2300 + b.p * 5)), fl = Math.sin(now * b.fl + b.p) * (0.15 + 0.6 * burst); b.pl.rotation.z = fl; b.pr.rotation.z = -fl; // flap in bursts, then glide
   }
