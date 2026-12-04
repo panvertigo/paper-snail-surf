@@ -18,7 +18,8 @@ canvas{display:block;touch-action:none}
 #timer{position:fixed;left:50%;top:12px;transform:translateX(-50%);font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 2px 6px #000a;pointer-events:none}
 #best,#prog{position:fixed;left:12px;font-size:13px;opacity:.8;pointer-events:none;text-shadow:0 1px 4px #000a}
 #best{top:12px}#prog{top:30px}
-#wr{position:fixed;left:6px;top:44px;padding:4px 8px 6px 6px;font-size:12px;opacity:.7;cursor:pointer;text-shadow:0 1px 4px #000a;font-variant-numeric:tabular-nums}
+#wr{position:fixed;left:6px;top:44px;padding:3px 10px 4px 8px;font-size:12px;opacity:.85;cursor:pointer;text-shadow:0 1px 4px #000a;font-variant-numeric:tabular-nums;background:#0000002e;border:1px solid #ffffff2e;border-radius:999px;max-width:calc(100vw - 24px)}
+#wr svg{width:11px;height:10px;fill:#ffd98a;margin-right:6px;vertical-align:-1px;opacity:.9}
 #wr:empty{display:none}
 #lb{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100vw - 32px));max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;background:#0b0f1aee;border-radius:14px;padding:12px 16px 14px;font-size:14px;box-shadow:0 6px 30px #0009;z-index:10}
 #lb[hidden]{display:none}
@@ -62,7 +63,7 @@ canvas{display:block;touch-action:none}
 #rkt{position:fixed;left:16px;bottom:58px;width:92px;height:8px;border-radius:4px;background:#ffffff22;overflow:hidden;pointer-events:none;opacity:.85}
 #rkt i{position:absolute;left:0;right:0;top:0;bottom:0;background:#7be495;transform-origin:left}
 #rkt span{display:none}
-#build{position:fixed;left:12px;top:66px;font-size:11px;opacity:.6;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000a}
+#build{position:fixed;left:12px;top:70px;font-size:11px;opacity:.6;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000a}
 #flash{position:fixed;inset:0;background:#f33;opacity:0;pointer-events:none;transition:opacity .3s}
 #sect{position:fixed;left:50%;top:64px;transform:translateX(-50%);display:flex;gap:4px;pointer-events:none;text-align:center;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000c}
 #sect[hidden]{display:none}
@@ -83,7 +84,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #232 2026-12-03 20:31</div>
+<div id="build">build #233 2026-12-03 21:29</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -112,12 +113,8 @@ canvas{display:block;touch-action:none}
   <input id="fovo" type="range" min="-15" max="25" step="1">
   <label>Speed effects <span id="fxv"></span></label>
   <input id="fx" type="range" min="0" max="150" step="5">
-  <details><summary>More (air grip, game speed)</summary>
+  <details><summary>More (game speed)</summary>
   <button id="toedit" style="margin-top:6px;width:100%;padding:6px 0;border:0;border-radius:8px;background:#ffffff22;color:#fff;font-size:13px">Course editor (desktop)</button>
-  <label>Air grip: how hard steering bites in the air</label>
-  <div class="row" id="aa">
-    <button data-v="150">150<br>classic</button><button data-v="400">400<br>medium</button><button data-v="800">800<br>easy</button>
-  </div>
   <label>Game speed <span id="gsv"></span></label>
   <input id="gspeed" type="range" min="100" max="115" step="1">
   </details>
@@ -836,7 +833,7 @@ function step() {
 // ---------- Settings ----------
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
                 set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
-P.airaccel = +(store.get('surf_aa') || P.airaccel);
+/* Air grip is fixed at 400 for everyone (2026-12-03): one leaderboard per course. 150 vs 400 differed on under 0.5% of push ticks (the 30 u/s cap binds first). */
 P.sens = +(store.get('surf_sens_v2') || P.sens);
 let turnMode = 'swipe', accAmt = store.get('surf_acc') !== null ? +store.get('surf_acc') : (store.get('surf_sa') === '0' ? 0 : 1.5); // turn control is swipe only (joystick removed from the menu); accAmt: extra turn per pixel at full flick speed (1.5 = 2.5x total, 0 = off)
 const LEVEL = globalThis.SURF_LEVEL, LEVEL_LABEL = LEVEL === 'custom' ? (stageMeta.name || 'Custom stage') : 'Level ' + LEVEL, LKEY = LEVEL + (globalThis.SURF_COURSE ? '_' + globalThis.SURF_COURSE : ''), BK = 'surf_run_L' + LKEY, RK = 'surf_reach_L' + LKEY, GK = 'surf_rghost_L' + LKEY; // new keys: times set under the old checkpoint rules do not count
@@ -2653,7 +2650,7 @@ var Board = (() => { /* var: toStart() may run before this line on load */
   const c = globalThis.SURF_COURSE || '', edit = /^#edit/.test(location.hash);
   const course = edit || stageMeta.park ? null : LEVEL === 'custom' && /^f_[a-z0-9-]+$/.test(c) && globalThis.SURF_CH ? c.slice(2) : LEVEL === 5 && !c ? 'L5' : null;
   const ch = course === 'L5' ? '-' : globalThis.SURF_CH, id = () => course + '|' + ch + '|' + PHYS_HASH + '|' + P.airaccel;
-  let key = store.get('surf_board_key'), tag = store.get('surf_board_tag'), wr = null, mine = null, top = null, wrNpc = null, pending = null, busy = false, note = '', gen = 0, trusted = false, pick = null;
+  let key = store.get('surf_board_key'), tag = store.get('surf_board_tag'), wr = null, mine = null, top = null, wrNpc = null, pending = null, busy = false, note = '', gen = 0, pick = null;
   const T = [], F = []; let yaw0 = 0, carry = 0;
   const fmt = ms => (ms / 1000).toFixed(2), esc = s => String(s).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';'), box = $('board');
   const post = (path, body) => fetch(URL + path, { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY }, body: JSON.stringify(body) });
@@ -2663,8 +2660,9 @@ var Board = (() => { /* var: toStart() may run before this line on load */
   function newKey() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = crypto.getRandomValues(new Uint8Array(12)); let s = ''; for (const x of b) s += A[x % A.length]; return s; }
   function line() { // the one quiet line under your best: the record, and where you stand
     const el = $('wr'); if (!course) { el.textContent = ''; return; }
-    if (!wr) { el.innerHTML = 'Record: ' + (top ? 'nobody yet' : '…') + ' ›'; return; }
-    el.innerHTML = 'Record <b>' + fmt(wr.ms) + '</b> ' + esc(wr.tag) + (mine ? '  ·  you #' + mine.rank + (mine.ms > wr.ms ? ' +' + fmt(mine.ms - wr.ms) : '') : '') + (pick && pick.tag !== wr.tag ? '  ·  ghost ' + esc(pick.tag) + ' ' + fmt(pick.ms) : '') + ' ›';
+    const ic = '<svg viewBox="0 0 14 12" aria-hidden="true"><rect x="0" y="6" width="4" height="6" rx="1"/><rect x="5" y="1" width="4" height="11" rx="1"/><rect x="10" y="4" width="4" height="8" rx="1"/></svg>';
+    if (!wr) { el.innerHTML = ic + 'Record: ' + (top ? 'nobody yet' : '…'); return; }
+    el.innerHTML = ic + 'Record <b>' + fmt(wr.ms) + '</b> ' + esc(wr.tag) + (mine ? '  ·  your rank: #' + mine.rank + (mine.ms > wr.ms ? ' +' + fmt(mine.ms - wr.ms) : '') : '') + (pick && pick.tag !== wr.tag ? '  ·  ghost ' + esc(pick.tag) + ' ' + fmt(pick.ms) : '');
   }
   function ghost() { // the record run as a pale gold snail (not when the record is yours: your own ghost already shows it), or the run you tapped in the leaderboard
     const src = pick || wr;
@@ -2674,8 +2672,8 @@ var Board = (() => { /* var: toStart() may run before this line on load */
   }
   async function load() {
     if (!course) return;
-    try { const b = id(), [g, t, m, w] = await Promise.all([rpc('board_ghost', { b }), rpc('board_top', { b, n: 10 }), tag ? rpc('board_rank_of', { b, t: tag }) : [], key && tag ? call({ op: 'whoami', key }).catch(() => ({})) : {}]);
-      wr = g[0] || null; top = t; mine = m[0] || null; trusted = !!w.trusted; line(); ghost(); settings();
+    try { const b = id(), [g, t, m] = await Promise.all([rpc('board_ghost', { b }), rpc('board_top', { b, n: 10 }), tag ? rpc('board_rank_of', { b, t: tag }) : []]);
+      wr = g[0] || null; top = t; mine = m[0] || null; line(); ghost(); settings();
     } catch (e) { console.warn('leaderboard', e); }
   }
   function show(html) { box.innerHTML = html; box.hidden = !html; }
@@ -2693,23 +2691,9 @@ var Board = (() => { /* var: toStart() may run before this line on load */
       if (gen === g0) show(first ? '<b>World record!</b>' + (mine.total > 1 ? '<br><small>first of ' + mine.total + '</small>' : '') : '#' + r.rank + ' of ' + r.total + (wr ? '  ·  WR ' + fmt(wr.ms) + ' ' + esc(wr.tag) : ''));
     } catch (e) { busy = false; if (gen === g0) show('<small>Leaderboard: ' + esc(e.message) + '</small>'); }
   }
-  // Trusted players: every best saved on this phone before the leaderboard, all courses at once (unchecked: no input replay exists for them). Keys as LKEY / BK / GK build them.
-  const SAVED = [['intro', 'Intro'], ['undertow', 'Undertow'], ['lanterns', 'Lantern rise'], ['ink', 'Ink'], ['ink-hard', 'Ink (hard)'], ['ink-brutal', 'Ink (brutal)'], ['L5', 'Grand descent']];
-  let impNote = '';
-  async function importAll() {
-    const done = [];
-    for (const [name, label] of SAVED) {
-      const lk = name === 'L5' ? '5' : 'custom_f_' + name, b = +store.get('surf_run_L' + lk); if (!b) continue;
-      try { let cch = '-'; if (name !== 'L5') { const r = await fetch('levels/' + name + '.json?v=' + Date.now()); if (!r.ok) continue; const js = JSON.stringify(JSON.parse(await r.text())); let hh = 2166136261; for (let i = 0; i < js.length; i++) { hh ^= js.charCodeAt(i); hh = Math.imul(hh, 16777619) >>> 0; } cch = hh.toString(36); }
-        let g = []; try { g = JSON.parse(store.get('surf_rghost_L' + lk) || '[]') || []; } catch (e) {} g = g.slice(0, g.length - g.length % 6).map(Math.round);
-        const r = await call({ op: 'import', key, course: name, ch: cch, aa: P.airaccel, ms: Math.round(b * 100) * 10, ghost: g }); done.push(label + ' ' + fmt(r.ms) + ' #' + r.rank);
-      } catch (e) { done.push(label + ': ' + e.message); }
-    }
-    impNote = done.length ? done.join('<br>') : 'No saved times on this phone.'; await load();
-  }
   function settings() { // the leaderboard popup (opened from the Record line, top left)
     const el = $('lb'); if (!el || el.hidden) return;
-    let h = '<div class="lbh"><b>Leaderboard</b><button id="lbx" aria-label="close">✕</button></div><div class="lbs">' + esc(LEVEL_LABEL) + '  ·  air grip ' + P.airaccel + '</div>';
+    let h = '<div class="lbh"><b>Leaderboard</b><button id="lbx" aria-label="close">✕</button></div><div class="lbs">' + esc(LEVEL_LABEL) + '</div>';
     if (!course) h += '<p>Only the built-in levels have leaderboards.</p>';
     else if (!top) h += '<p>Loading…</p>';
     else if (!top.length) h += '<p>Nobody yet. Finish a run to set the first time.</p>';
@@ -2717,7 +2701,6 @@ var Board = (() => { /* var: toStart() may run before this line on load */
     h += '<hr>';
     h += tag ? '<p>You are <b>' + esc(tag) + '</b>.<br>Your code <b class="code">' + key.replace(/(....)(?=.)/g, '$1-') + '</b><br><small>Typing it on another phone or browser brings your name back. Keep it.</small></p>'
       : '<p>Pick a name <input id="bdnew" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false"> <button id="bdngo">Join</button><br><small>Names are yours forever.</small></p><p>Have a code? <input id="bdcode" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false"> <button id="bdcgo">Use</button></p>';
-    if (trusted) h += '<p><button id="bdimp">Add my saved bests (all levels)</button>' + (impNote ? '<br><small>' + impNote + '</small>' : '') + '</p>';
     el.innerHTML = h;
     $('lbx').onclick = () => { el.hidden = true; };
     el.querySelectorAll('li[data-i]').forEach(li => li.onclick = async () => { const r = top[+li.dataset.i]; if (!r) return;
@@ -2726,7 +2709,6 @@ var Board = (() => { /* var: toStart() may run before this line on load */
       } catch (e) {} });
     el.querySelectorAll('button.cam').forEach(bt => bt.onclick = async e => { e.stopPropagation(); const r = top[+bt.dataset.w]; if (!r) return;
       try { const g = (await rpc('board_ghost_of', { b: id(), t: r.tag }))[0]; if (!g || !g.ghost || g.ghost.length < 18) { bt.textContent = 'no ghost'; return; } watchStart(g); } catch (e2) {} });
-    if (trusted) $('bdimp').onclick = async () => { $('bdimp').disabled = true; $('bdimp').textContent = 'Adding…'; await importAll(); };
     if (!tag) $('bdngo').onclick = async () => { const v = $('bdnew').value.trim(); if (!v) return; try { const k = key || newKey(), r = await call({ op: 'claim', key: k, tag: v }); key = k; tag = r.tag; store.set('surf_board_key', key); store.set('surf_board_tag', tag); await load(); } catch (e) { $('bdnew').value = ''; $('bdnew').placeholder = e.message; } };
     if (!tag) $('bdcgo').onclick = async () => { const k = $('bdcode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); try { const r = await call({ op: 'whoami', key: k }); if (r.tag) { key = k; tag = r.tag; store.set('surf_board_key', key); store.set('surf_board_tag', tag); await load(); } else $('bdcode').value = 'not found'; } catch (e) { $('bdcode').value = 'not found'; } };
   }
@@ -2780,7 +2762,6 @@ let showGhost = store.get('surf_ghostshow') !== '0';
 function syncSettings() {
   document.querySelectorAll('#gh button').forEach(b => b.classList.toggle('on', (b.dataset.g === '1') === showGhost));
   document.querySelectorAll('#secs button').forEach(b => b.classList.toggle('on', (b.dataset.s === '1') === showSect));
-  document.querySelectorAll('#aa button').forEach(b => b.classList.toggle('on', +b.dataset.v === P.airaccel));
   $('sacc').value = Math.round(accAmt * 100); $('sav').textContent = Math.round(accAmt * 100) + '%';
   $('sens').value = Math.round(P.sens * 1000); $('sv').textContent = Math.round(P.sens * 1000);
   document.querySelectorAll('#cam button').forEach(b => b.classList.toggle('on', +b.dataset.c === camMode));
@@ -2811,7 +2792,6 @@ for (const id of ['lvl', 'diff']) $(id).addEventListener('click', e => {
   sel.onchange = () => { if (sel.value) { location.hash = sel.value; location.reload(); } }; sel.value = location.hash.slice(1);
   $('toedit').onclick = () => { location.hash = 'edit'; location.reload(); }; if (navigator.maxTouchPoints > 0) $('toedit').style.display = 'none'; // the editor is desktop only
 }
-document.querySelectorAll('#aa button').forEach(b => b.onclick = () => { P.airaccel = +b.dataset.v; store.set('surf_aa', P.airaccel); syncSettings(); Board.load(); }); /* each air grip has its own leaderboard */
 $('sacc').oninput = e => { accAmt = e.target.value / 100; store.set('surf_acc', accAmt); syncSettings(); };
 $('sens').oninput = e => { P.sens = e.target.value / 1000; store.set('surf_sens_v2', P.sens); syncSettings(); };
 $('zoomd').oninput = e => { zoomD = +e.target.value / 100; store.set('surf_zoom', e.target.value); syncSettings(); };

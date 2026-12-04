@@ -1,12 +1,12 @@
 # Leaderboard (2026-12-03)
 
 ## What players see
-- One quiet line under your best (top left): `Record 74.46 name · you #3 +1.20 ›`, or "Record: nobody yet ›". Tapping it opens the leaderboard popup: top 10 for this level and air grip, tap a time to race that run's ghost (gold snail; turns Ghosts on) or its camera icon to watch it (your snail replays the run with the normal camera; any tap stops), your name and code or pick a name / type a code, and for trusted players "Add my saved bests (all levels)".
+- One quiet pill under your best (top left, small gold podium icon, faint border): `Record 74.46 name · your rank: #3 +1.20`, or "Record: nobody yet". Tapping it opens the leaderboard popup: top 10 for this level, tap a time to race that run's ghost (gold snail; turns Ghosts on) or its camera icon to watch it (your snail replays the run with the normal camera; any tap stops), your name and code or pick a name / type a code.
 - The record run plays as a pale gold ghost snail (hidden by the Ghosts toggle; not shown when the record is yours, your own ghost already is).
 - After a counted finish: a small box under the time. No name yet: "Put 74.46 on the leaderboard?" with a name field. Named: your rank, or "World record!".
 
 ## Which courses
-Built-in files (`#file-<name>`, levels/<name>.json) and Level 5. Not editor, shared or saved courses (no trusted copy on the server). A board = course file + course hash + physics hash + air grip (150 / 400 / 800 each have their own board).
+Built-in files (`#file-<name>`, levels/<name>.json) and Level 5. Not editor, shared or saved courses (no trusted copy on the server). A board = course file + course hash + physics hash + air grip. Air grip is fixed at 400 for everyone since 2026-12-03 (setting removed; 150 vs 400 differed on under 0.5% of push ticks in bot runs because the 30 u/s cap binds first), so there is one board per course; the `|400` suffix stays so existing rows keep counting.
 Editing a course file or changing the physics starts a fresh board automatically (old rows stay in the table, unreachable).
 
 ## How a time is trusted
@@ -17,7 +17,7 @@ Not stopped: inputs made by a program (a bot). Fine for a hobby game.
 The phone makes a random 12-letter code when it first picks a name; the server stores only its SHA-256. The code owns the name forever (no renames). Safari wipes site data after 7 days unused unless the game is on the home screen, so the code is shown in settings: typing it on any phone brings the name back. Names: 2 to 12 of letters, digits, space, _ and -; a short blocklist; case-insensitive unique.
 
 ## Imported bests (trusted players only)
-Times saved on a phone before the leaderboard have no input replay, so they cannot be checked. A player marked trusted (`update players set trusted = true where tag = '<name>'`) sees "Add my saved bests (all levels)" in the popup; it uploads every local best and its ghost track for the built-in levels at once, to the current air grip's boards (runs.src = 'import'). Granted to `jfry` (Jeffry) only, 2026-12-03, for his old times, Grand descent above all.
+Times saved on a phone before the leaderboard have no input replay, so they cannot be checked. A player marked trusted (`update players set trusted = true where tag = '<name>'`) sees "Add my saved bests (all levels)" in the popup; it uploads every local best and its ghost track for the built-in levels at once, to the current air grip's boards (runs.src = 'import'). Used once by `jfry` on 2026-12-03 (6 courses imported), then the button was removed from the game and trusted set back to false. The server `import` op still exists; bringing it back needs the client code from git history (commit d8c685f).
 
 ## Server
 - Supabase project `paper-snail-surf` (ref pgudahghhjjccijfeldy, ca-central-1, free tier, org Little Homies Co). Separate from Turdle on purpose (Turdle holds private data; this endpoint is public).
