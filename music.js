@@ -71,18 +71,20 @@
   // The level's song plays as the original file, start to end, streamed by one <audio> element routed through the music volume. Restarts, splats and finishes never stop or cut it;
   // when it ends the next song in this list starts. Files are the untouched originals (320k MP3; Inevitable Worm encoded from its WAV at 320k), no EQ.
   // dB: gain that brings each song to -10 LUFS integrated (measured with ffmpeg loudnorm). All are cuts, never boosts, so nothing can clip.
-  const FULL = { windmill: ['full/windmill.mp3', -2.77], stairwell: ['full/stairwell.mp3', -4.83], countryroads: ['full/countryroads.mp3', -1.60], salt: ['full/salt.mp3', -1.67], chicago: ['full/chicago.mp3', -1.00] };
+  // start (s): where the level's song begins (Jeffry 2026-12-04): Transit on the windmill's track piano (194.5, first clean note after the riser tail, tools/cut-windmill.py), Grand descent on Chicago's first sustained piano (7.37, the bar 5 downbeat, docs/music-notes.md).
+  const FULL = { windmill: ['full/windmill.mp3', -2.77, 194.5], stairwell: ['full/stairwell.mp3', -4.83, 0], countryroads: ['full/countryroads.mp3', -1.60, 0], salt: ['full/salt.mp3', -1.67, 0], chicago: ['full/chicago.mp3', -1.00, 7.37] };
   let fEl = null, fSrc = null, fGain = null, fName = null, fWant = false, fWasPlaying = false;
   function fullSet(name) {
-    fName = name; const [file, db] = FULL[name];
-    if (!fEl) { fEl = new Audio(); fEl.preload = 'auto'; fEl.setAttribute('playsinline', ''); fEl.onended = () => { const k = Object.keys(FULL); fullSet(k[(k.indexOf(fName) + 1) % k.length]); fullPlay(); }; }
-    fEl.src = 'music/' + file + '?v=1'; fEl.dbGain = db; if (fGain) fGain.gain.value = Math.pow(10, db / 20);
+    fName = name; const [file, db, st] = FULL[name];
+    if (!fEl) { fEl = new Audio(); fEl.preload = 'auto'; fEl.setAttribute('playsinline', ''); fEl.onended = () => { fEl.currentTime = fEl.startAt; fullPlay(); }; } // the song stays with its level: at the end it starts again from the level's start point
+    fEl.startAt = st; fEl.src = 'music/' + file + '?v=1' + (st ? '#t=' + st : ''); fEl.dbGain = db; if (fGain) fGain.gain.value = Math.pow(10, db / 20);
+    if (st) fEl.addEventListener('loadedmetadata', () => { if (fEl.currentTime < st - 0.5) fEl.currentTime = st; }, { once: true }); // in case the browser ignores the #t= fragment
   }
   function fullWire() { if (fSrc || !fEl || !ensureCtx()) return; fSrc = ctx.createMediaElementSource(fEl); fGain = ctx.createGain(); fGain.gain.value = Math.pow(10, fEl.dbGain / 20); fSrc.connect(fGain); fGain.connect(master); }
   function fullPlay() { fWant = true; fullWire(); if (fEl && fEl.paused) { const p = fEl.play(); if (p && p.catch) p.catch(e => { lastErr = 'full: ' + e.message; }); } }
   function fullPrime() { // iPhone: an <audio> element may only start later (outside a touch) if it was played once inside one
     if (!fEl || fEl.primed) return; fEl.primed = true; fullWire(); if (!fEl.paused) return; fEl.muted = true;
-    const p = fEl.play(); if (p && p.then) p.then(() => { if (!fWant) { fEl.pause(); fEl.currentTime = 0; } fEl.muted = false; }).catch(() => { fEl.muted = false; fEl.primed = false; });
+    const p = fEl.play(); if (p && p.then) p.then(() => { if (!fWant) { fEl.pause(); fEl.currentTime = fEl.startAt || 0; } fEl.muted = false; }).catch(() => { fEl.muted = false; fEl.primed = false; });
   }
   document.addEventListener('visibilitychange', () => { if (!fEl) return; if (document.hidden) { fWasPlaying = !fEl.paused; fEl.pause(); } else if (fWasPlaying) fullPlay(); });
   function load(name) {
