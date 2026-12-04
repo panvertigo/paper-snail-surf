@@ -82,6 +82,7 @@
   }
   function fullWire() { if (fSrc || !fEl || !ensureCtx()) return; fSrc = ctx.createMediaElementSource(fEl); fGain = ctx.createGain(); fGain.gain.value = Math.pow(10, fEl.dbGain / 20); fSrc.connect(fGain); fGain.connect(master); }
   function fullPlay() { fWant = true; fullWire(); if (fEl && fEl.paused) { const p = fEl.play(); if (p && p.catch) p.catch(e => { lastErr = 'full: ' + e.message; }); } }
+  function fullStop() { fWant = false; if (!fEl) return; fEl.pause(); try { fEl.currentTime = fEl.startAt || 0; } catch (e) {} }
   function fullPrime() { // iPhone: an <audio> element may only start later (outside a touch) if it was played once inside one
     if (!fEl || fEl.primed) return; fEl.primed = true; fullWire(); if (!fEl.paused) return; fEl.muted = true;
     const p = fEl.play(); if (p && p.then) p.then(() => { if (!fWant) { fEl.pause(); fEl.currentTime = fEl.startAt || 0; } fEl.muted = false; }).catch(() => { fEl.muted = false; fEl.primed = false; });
@@ -188,7 +189,7 @@
       } catch (e) { console.warn('music trigger failed', ev0, e); } // music must never take the game down
     },
     at(piece, o) { ending = false; // the section in force when you are at piece i (used on start and after a respawn)
-      if (cfg && cfg.full) { fullPlay(); return; } // full song: start it if it is not playing, never restart it
+      if (cfg && cfg.full) { fullPlay(); return; } // full song: start it if it is not playing (a new run rewinds it in stop(); a splat keeps it going)
       if (!cfg || !ready) { deferredAt = piece; return; }
       if (cfg.linear) { const playing = cur && (cfg.linear.includes(cur.id) || (cfg.linearLong || []).includes(cur.id)); if (o && o.respawn && playing) return; { const st = (cfg.triggers || []).find(x => x.on === 'start'); Music.goto(st ? st.section : order()[0], { quantize: 'beat', restart: true }); } return; } // a splat does not restart the song; a new run does (at the 'start' trigger's section: for a song with an exposition ahead of the track, a restart must not replay the exposition)
       if (cfg.journey) { let n = 0; for (const e of events) if (e.ev === 'checkpoint' && e.at <= piece) n++; if (n > 0) { Music.goto(journeySection(n), o || { quantize: 'beat' }); return; } }
@@ -203,7 +204,7 @@
     finishQ() { return cfg && cfg.linear ? 'phrase' : 'bar'; },
     setVolume(v) { musicVol = v; if (master) master.gain.setTargetAtTime(musGain(v), ctx.currentTime, 0.05); },
     setSfxVolume(v) { sfxVol = v; if (sfxBus) sfxBus.gain.setTargetAtTime(v, ctx.currentTime, 0.05); },
-    stop(fade = 0.6) { if (cfg && cfg.full) return; /* straight through: a new run does not stop the song */ ending = false; wanted = null; pending = null; if (!ctx) return; const t = ctx.currentTime + fade; for (const g of groups) fadeStop(g, t); cur = null; },
+    stop(fade = 0.6) { if (cfg && cfg.full) { fullStop(); return; } /* a new run stops the song and rewinds it; it starts again when the snail first touches the ramp (Music.at from the game) */ ending = false; wanted = null; pending = null; if (!ctx) return; const t = ctx.currentTime + fade; for (const g of groups) fadeStop(g, t); cur = null; },
     get debug() { return ctx && cur ? { now: ctx.currentTime, origin: cur.origin, id: cur.id, bar: cfg.bar, pending: pending && pending.id, groups: groups.length } : null; },
     get status() { return 'ctx:' + (ctx ? ctx.state : 'none') + ' cfg:' + (cfg ? 'y' : 'n') + ' ready:' + (ready ? 'y' : 'n') + ' sec:' + (cfg && cfg.full ? 'full ' + fName + (fEl ? ' ' + fEl.currentTime.toFixed(1) + 's' + (fEl.paused ? ' paused' : '') : '') : cur ? cur.id : '-') + (lastErr ? ' err:' + lastErr : ''); },
     get fullEl() { return fEl; }, // debugging: the <audio> element of a full song
