@@ -63,6 +63,7 @@ Design taste (Jeffry): the game's value is vibes and the sensation of speed. Cou
 - A `//` comment in the middle of a one-line statement swallows the rest of the line (this broke the build three times). Put comments on their own line or use /* */ in generated code.
 - A desktop GPU is 10-20x faster than an iPhone: desktop timings only show proportions. Use `?perf=1` on the phone.
 - Music: every change of section lands on a phrase line, never immediately; see docs/music-notes.md before touching music.js.
+- Safari caches scripts hard: bump the `?v=` on music.js, solver.js and worlds.js in index.html whenever you change that file (Home shipped with worlds.js?v=5 unchanged and showed the Grand descent scenery on the phone).
 
 ## v1 scope
 3 stages, friend ghosts, friend leaderboards (Game Center). User-made maps in v2.
