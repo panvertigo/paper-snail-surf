@@ -33,7 +33,8 @@ canvas{display:block;touch-action:none}
 #lb p{margin:8px 0}
 #lb .code{user-select:all;-webkit-user-select:all;letter-spacing:1px}
 #lb input{width:110px;padding:6px 8px;border:0;border-radius:6px;background:#ffffff26;color:#fff;font-size:16px}
-#lb button:not(#lbx){padding:7px 12px;border:0;border-radius:8px;background:#3fc1c9;color:#000;font-size:14px;font-weight:600}
+#lb .cam{background:none;border:0;color:#9fb0c8;padding:2px 6px;margin-left:4px;vertical-align:middle;cursor:pointer}
+#lb p button{padding:7px 12px;border:0;border-radius:8px;background:#3fc1c9;color:#000;font-size:14px;font-weight:600}
 #wr b{color:#ffd98a;font-weight:600}
 #board{position:fixed;left:50%;top:calc(50% + 74px);transform:translateX(-50%);background:#000a;padding:10px 14px;border-radius:12px;font-size:14px;text-align:center;max-width:82vw;line-height:1.45}
 #board[hidden]{display:none}
@@ -82,7 +83,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #230 2026-12-03 20:26</div>
+<div id="build">build #232 2026-12-03 20:31</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -2594,6 +2595,7 @@ function focusGame() { try { window.focus(); if (document.activeElement && docum
 addEventListener('load', focusGame); addEventListener('focus', focusGame); document.addEventListener('visibilitychange', () => { if (!document.hidden) focusGame(); });
 cv.addEventListener('pointerdown', e => {
   e.preventDefault(); $('settings').hidden = true; $('lb').hidden = true; focusGame();
+  if (Board.watching()) { Board.watchStop(); return; } /* a tap ends a replay */
   if (pid !== null) return;
   if (intro.on) { intro.on = false; showMsg(START_MSG); return; } // tap skips the flyover, never drops in blind
   pid = e.pointerId; lastX = anchorX = e.clientX; lastT = downT = e.timeStamp; anchorY = e.clientY; fingerDown = true; steerAcc = 0; pxSpeed = 0; moved = 0; joyOff = 0; applied.length = 0; startedRun = state !== 'run';
@@ -2624,6 +2626,7 @@ document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target
 /* the settings panel must scroll and its sliders drag: blocking every touchmove made its lower half unreachable on iPhone */
 addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range') return; /* typing a name or code */
+  if (Board.watching()) { Board.watchStop(); return; }
   if (e.key === 'a' || e.key === 'A') cmd.key = -1;
   if (e.key === 'd' || e.key === 'D') cmd.key = 1;
   if (e.key === 'ArrowLeft') turn(0.08); if (e.key === 'ArrowRight') turn(-0.08);
@@ -2710,7 +2713,7 @@ var Board = (() => { /* var: toStart() may run before this line on load */
     if (!course) h += '<p>Only the built-in levels have leaderboards.</p>';
     else if (!top) h += '<p>Loading…</p>';
     else if (!top.length) h += '<p>Nobody yet. Finish a run to set the first time.</p>';
-    else h += '<ol>' + top.map((r, i) => '<li data-i="' + i + '" class="' + (tag && r.tag === tag ? 'me' : '') + ((pick ? pick.tag === r.tag : i === 0) ? ' on' : '') + '"><span>' + fmt(r.ms) + '</span> ' + esc(r.tag) + '</li>').join('') + '</ol><small>Tap a time to race that ghost (gold snail).</small>' + (mine && mine.rank > top.length ? '<p class="me">You: #' + mine.rank + ' of ' + mine.total + '  ·  ' + fmt(mine.ms) + '</p>' : '');
+    else h += '<ol>' + top.map((r, i) => '<li data-i="' + i + '" class="' + (tag && r.tag === tag ? 'me' : '') + ((pick ? pick.tag === r.tag : i === 0) ? ' on' : '') + '"><span>' + fmt(r.ms) + '</span> ' + esc(r.tag) + ' <button class="cam" data-w="' + i + '" aria-label="watch"><svg width="17" height="12" viewBox="0 0 17 12"><rect x="0.5" y="1.5" width="11" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12 6l4.5-3v6z" fill="currentColor"/></svg></button></li>').join('') + '</ol><small>Tap a time to race that ghost (gold snail), the camera to watch the run.</small>' + (mine && mine.rank > top.length ? '<p class="me">You: #' + mine.rank + ' of ' + mine.total + '  ·  ' + fmt(mine.ms) + '</p>' : '');
     h += '<hr>';
     h += tag ? '<p>You are <b>' + esc(tag) + '</b>.<br>Your code <b class="code">' + key.replace(/(....)(?=.)/g, '$1-') + '</b><br><small>Typing it on another phone or browser brings your name back. Keep it.</small></p>'
       : '<p>Pick a name <input id="bdnew" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false"> <button id="bdngo">Join</button><br><small>Names are yours forever.</small></p><p>Have a code? <input id="bdcode" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false"> <button id="bdcgo">Use</button></p>';
@@ -2721,13 +2724,36 @@ var Board = (() => { /* var: toStart() may run before this line on load */
       try { const g = (await rpc('board_ghost_of', { b: id(), t: r.tag }))[0]; if (!g || !g.ghost || g.ghost.length < 18) { li.querySelector('span').textContent = 'no ghost'; return; }
         pick = g; ghost(); line(); el.hidden = true; if (!showGhost) { showGhost = true; store.set('surf_ghostshow', '1'); syncSettings(); } /* you asked to see it */
       } catch (e) {} });
+    el.querySelectorAll('button.cam').forEach(bt => bt.onclick = async e => { e.stopPropagation(); const r = top[+bt.dataset.w]; if (!r) return;
+      try { const g = (await rpc('board_ghost_of', { b: id(), t: r.tag }))[0]; if (!g || !g.ghost || g.ghost.length < 18) { bt.textContent = 'no ghost'; return; } watchStart(g); } catch (e2) {} });
     if (trusted) $('bdimp').onclick = async () => { $('bdimp').disabled = true; $('bdimp').textContent = 'Adding…'; await importAll(); };
     if (!tag) $('bdngo').onclick = async () => { const v = $('bdnew').value.trim(); if (!v) return; try { const k = key || newKey(), r = await call({ op: 'claim', key: k, tag: v }); key = k; tag = r.tag; store.set('surf_board_key', key); store.set('surf_board_tag', tag); await load(); } catch (e) { $('bdnew').value = ''; $('bdnew').placeholder = e.message; } };
     if (!tag) $('bdcgo').onclick = async () => { const k = $('bdcode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); try { const r = await call({ op: 'whoami', key: k }); if (r.tag) { key = k; tag = r.tag; store.set('surf_board_key', key); store.set('surf_board_tag', tag); await load(); } else $('bdcode').value = 'not found'; } catch (e) { $('bdcode').value = 'not found'; } };
   }
+  // Watch: your own snail replays a board run (its 10 Hz track) with the normal camera; other ghosts play along. Any tap or key stops it and puts you back at the start.
+  let watchR = null, wrSaved = null;
+  function watchStart(g) {
+    toStart(true); mat.wait = false; mat.t = -1; $('lb').hidden = true; showMsg('');
+    if (wrNpc) { wrSaved = { s: wrNpc.s, n: wrNpc.n }; wrNpc.s = [0, -1e7, 0, 0, 100, 0, 0, -1e7, 0, 0, 100, 0]; wrNpc.n = 2; } /* the gold twin would sit inside the replay */
+    watchR = { s: g.ghost, n: g.ghost.length / 6, t: 0 }; show('Watching <b>' + esc(g.tag) + '</b>  ' + fmt(g.ms) + '<br><small>tap to stop</small>');
+  }
+  function watchStop() {
+    if (!watchR) return; watchR = null; if (wrNpc && wrSaved) { wrNpc.s = wrSaved.s; wrNpc.n = wrSaved.n; } wrSaved = null;
+    toStart(true); showMsg(START_MSG); hud();
+  }
+  function watchFrame(dt) {
+    const W = watchR; if (!W) return false; W.t += dt;
+    if (W.t * 10 > W.n + 15) { watchStop(); return false; } /* 1.5 s on the finish, then back to the start */
+    const S = W.s, f = Math.min(W.n - 1, W.t * 10), i = Math.max(0, Math.min(W.n - 2, Math.floor(f))), a = f - i, A = i * 6, B = A + 6, L = k => S[A + k] + (S[B + k] - S[A + k]) * a;
+    const dx = S[B] - S[A], dy = S[B + 1] - S[A + 1], dz = S[B + 2] - S[A + 2];
+    pos.set(L(0), L(1), L(2)); vel.set(dx * 10, dy * 10, dz * 10); if (dx * dx + dz * dz > 1) yaw = Math.atan2(-dx, -dz);
+    const air = S[A + 3] === 0 && S[A + 4] === 100 && S[A + 5] === 0, nl = Math.hypot(L(3), L(4), L(5)) || 1; contactN = air ? null : [L(3) / nl, L(4) / nl, L(5) / nl];
+    if (!air) for (let k = lastTouched + 1; k <= Math.min(ramps.length - 1, lastTouched + 4); k++) { const r = ramps[k], q = local(r, pos.x, pos.z); if (q.u >= 0 && q.u <= r.L && Math.abs(pos.y - (r.oy + zOf(r, q.u))) < r.H + 400) lastTouched = k; } /* the scenery and the camera follow the ramp it is on */
+    tRun = W.t; return true;
+  }
   $('wr').onclick = () => { $('settings').hidden = true; $('lb').hidden = false; settings(); load(); };
   return {
-    load, settings, line,
+    load, settings, line, watchFrame, watchStop, watching: () => !!watchR,
     reset(keep) { // keep: the cannon shot after a finish (the finish box stays a few seconds, unless you are typing in it)
       T.length = 0; F.length = 0; carry = 0;
       if (!keep) { gen++; show(''); } else { const g0 = gen; setTimeout(() => { if (gen === g0 && state === 'run' && !(document.activeElement && document.activeElement.id === 'bdname')) show(''); }, 6000); }
@@ -2934,7 +2960,7 @@ function frame(now) {
   else if (state === 'run') {
     acc += dt * gameSpeed; // sim runs faster than real time; timer and bests stay in sim seconds
     while (acc >= P.dt && state === 'run') { prevPos.copy(pos); if (loopFly) guardRail(); else Board.tick(); step(); if (state === 'run' && loopFly) { if (contactN) setLoop(false); } else if (state === 'run') { tRun += P.dt; if (!flyStart) sectTick(); if (++ghostTick % 10 === 0) { const c = contactN || [0, 1, 0]; ghostRec.push(Math.round(pos.x), Math.round(pos.y), Math.round(pos.z), Math.round(c[0] * 100), Math.round(c[1] * 100), Math.round(c[2] * 100)); } } acc -= P.dt; }
-  } else { acc = 0; prevPos.copy(pos); }
+  } else { acc = 0; Board.watchFrame(dt); prevPos.copy(pos); }
   if (musicArm && state === 'run') { let go = !!contactN; if (!go && vel.y < -200) { const sb = surfaceBelow(pos); go = !!sb && sb.t / -vel.y < 0.17; } if (go) { musicArm = false; Music.at(0); } } // the song starts just before the snail lands (the engine adds about 0.1 s and the track's first note is 70 ms in), so the first note lands with the snail
   rp.lerpVectors(prevPos, pos, state === 'run' ? acc / P.dt : 1);
   const speed = Math.hypot(vel.x, vel.z);

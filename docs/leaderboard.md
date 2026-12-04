@@ -1,7 +1,7 @@
 # Leaderboard (2026-12-03)
 
 ## What players see
-- One quiet line under your best (top left): `Record 74.46 name · you #3 +1.20 ›`, or "Record: nobody yet ›". Tapping it opens the leaderboard popup: top 10 for this level and air grip, tap a time to race that run's ghost (gold snail; turns Ghosts on), your name and code or pick a name / type a code, and for trusted players "Add my saved bests (all levels)".
+- One quiet line under your best (top left): `Record 74.46 name · you #3 +1.20 ›`, or "Record: nobody yet ›". Tapping it opens the leaderboard popup: top 10 for this level and air grip, tap a time to race that run's ghost (gold snail; turns Ghosts on) or its camera icon to watch it (your snail replays the run with the normal camera; any tap stops), your name and code or pick a name / type a code, and for trusted players "Add my saved bests (all levels)".
 - The record run plays as a pale gold ghost snail (hidden by the Ghosts toggle; not shown when the record is yours, your own ghost already is).
 - After a counted finish: a small box under the time. No name yet: "Put 74.46 on the leaderboard?" with a name field. Named: your rank, or "World record!".
 
