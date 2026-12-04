@@ -2975,7 +2975,8 @@ function voiceFrame(dt) {
   if (VO.st !== state) { if (state === 'run' && VO.st === 'ready' && !loopFly) { Voice.play('start'); VO.touched = false; VO.air = 0; VO.airSaid = true; VO.fast = false; VO.fly = 0; VO.lo = 0; VO.surgeT = -9; } VO.st = state; }
   if (state !== 'run') return;
   if (rocket.t >= 0 && VO.rk < 0) Voice.play('rocket'); VO.rk = rocket.t;
-  if (contactN) { VO.touched = true; VO.air = 0; VO.airSaid = false; if ((VO.gnd += dt) > 0.3) VO.fly = 0; } else { VO.gnd = 0; if (VO.touched) VO.fly += dt; } // fly: the last flight's length, kept until 0.3 s on a ramp so the landing voice can read it
+  if (contactN) { if ((VO.gnd += dt) > 0.3) VO.fly = 0; } else { VO.gnd = 0; if (VO.touched) VO.fly += dt; } // fly: the last flight's length, kept until 0.3 s on a ramp so the landing voice can read it
+  if (contactN) { VO.touched = true; VO.air = 0; VO.airSaid = false; }
   else if (VO.touched && !VO.airSaid && (VO.air += dt) > 1.2) { VO.airSaid = true; Voice.play('air'); } /* a long flight (not the drop at the start) */
   const sp = Math.hypot(vel.x, vel.z); Voice.speed = VO.spk = Math.max(sp, (VO.spk || 0) - dt * 1500); /* recent top speed (falls 1500 u/s per s), so a gate or landing that slows you still counts as fast */ if (!VO.fast && sp > 3000) { VO.fast = true; Voice.play('speed'); } else if (VO.fast && sp < 2400) VO.fast = false;
   VO.lo = Math.min(sp, VO.lo + dt * 600); const surge = sp - VO.lo; if (surge > 1500 && tRun - VO.surgeT > 3) { VO.surgeT = tRun; VO.lo = sp; Voice.play('speed', 1, 1 + 1.5 * Math.min(1, (surge - 1500) / 1500)); } /* a sudden surge (big drop, rocket): speed gained over the last few seconds; x1 at +1500 u/s, x2.5 from +3000 */

@@ -1,6 +1,14 @@
 // Writes the current local time into the on-screen build label in index.html (bottom right). Run before each commit: node tools/stamp.js
 // Also refreshes the leaderboard's physics copy and hash (tools/board-build.js): if the physics changed, it says so, and the board function must be redeployed.
 const fs = require('fs'), f = process.argv[2] || 'index.html', d = new Date(), p = n => String(n).padStart(2, '0');
+{ // syntax check first (build #249 shipped a stray 'else' and the game would not load): every inline script of the page, music.js and editor.js. Stops before stamping.
+  const vm = require('vm'), src = fs.readFileSync(f, 'utf8'), bad = [];
+  [...src.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g)].forEach((m, i) => { try { new vm.Script(m[1], { filename: f + ' script ' + i }); } catch (e) { bad.push(f + ' script ' + i + ': ' + e.message); } });
+  for (const j of ['music.js', 'editor.js']) if (fs.existsSync(j)) try { new vm.Script(fs.readFileSync(j, 'utf8'), { filename: j }); } catch (e) { bad.push(j + ': ' + e.message); }
+  if (bad.length) { console.error('SYNTAX ERROR, not stamped:
+' + bad.join('
+')); process.exit(1); }
+}
 const t = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 let n = ''; try { n = '#' + (+require('child_process').execSync('git rev-list --count HEAD').toString().trim() + 1) + ' '; } catch (e) {}
 const s = fs.readFileSync(f, 'utf8');
