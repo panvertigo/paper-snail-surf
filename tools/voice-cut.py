@@ -13,6 +13,23 @@ def take_db(path, a, b):  # 90th-percentile 10 ms RMS of a take, in dB (same mea
     raw = subprocess.run([FF, '-v', 'error', '-ss', str(a), '-to', str(b), '-i', path, '-ac', '1', '-ar', str(SR), '-af', 'highpass=f=90,afftdn=nf=-45', '-f', 'f32le', '-'], capture_output=True).stdout
     x = np.frombuffer(raw, np.float32); nn = len(x) // 441
     return 20 * np.log10(max(np.percentile(np.sqrt(np.mean(x[:nn*441].reshape(nn, 441) ** 2, axis=1)), 90), 1e-6))
+def tame(x):  # resonance tamer (Jeffry 2026-12-04: some lines rang oddly): per 23 ms frame, any frequency more than 18 dB over its local spectral median (about 1/3 octave) is turned down 2:1, at most 8 dB. Held vowels had one harmonic 30-45 dB proud, which rings once pitched up.
+    from scipy.signal import stft, istft
+    from scipy.ndimage import median_filter, uniform_filter1d
+    f, _, Z = stft(x, SR, nperseg=1024, noverlap=768); m = 20 * np.log10(np.abs(Z) + 1e-9)
+    w = np.clip((f / 4).astype(int) // 43 * 2 + 1, 15, 41)  # window grows with frequency
+    env = np.empty_like(m)
+    for wi in np.unique(w): env[w == wi] = median_filter(m, size=(wi, 1), mode='nearest')[w == wi]
+    cut = np.clip((m - env - 18) / 2, 0, 8); cut = uniform_filter1d(cut, 3, axis=1)
+    y = istft(Z * 10 ** (-cut / 20), SR, nperseg=1024, noverlap=768)[1][:len(x)]
+    return np.pad(y, (0, len(x) - len(y))).astype(np.float32)
+def comp(x):  # gentle compressor so a take's quiet tail and loud burst sit closer: 3:1 above 8 dB under the take's loud level (90th percentile 10 ms RMS), 3 ms attack, 80 ms release; the take's loud level is restored after
+    e = np.abs(x).astype(np.float64); env = np.empty_like(e); a, r, v = np.exp(-1 / (0.003 * SR)), np.exp(-1 / (0.08 * SR)), 0.0
+    for i, s in enumerate(e): v = a * v + (1 - a) * s if s > v else r * v + (1 - r) * s; env[i] = v
+    nn = len(x) // 441; thr = 20 * np.log10(max(np.percentile(np.sqrt(np.mean(x[:nn*441].reshape(nn, 441) ** 2, axis=1)), 90), 1e-6)) - 8 + 3  # +3: peak envelope sits about 3 dB over RMS
+    d = 20 * np.log10(env + 1e-9); g = np.where(d > thr, -(d - thr) * (1 - 1 / 3), 0)
+    return (x * 10 ** (g / 20)).astype(np.float32)
+def loud(x): nn = len(x) // 441; return np.percentile(np.sqrt(np.mean(x[:nn*441].reshape(nn, 441) ** 2, axis=1)), 90)
 MED = {}
 for name, d in segs.items():
     if d.get('manual'): k = d.get('kind') or KEY.get(name) or name.lower(); MED.setdefault(k, []).extend(take_db(glob.glob('%s/%s.*' % (src, name))[0], a, b) for a, b, m in d['segs'])
@@ -32,6 +49,7 @@ for name, d in segs.items():
         x = np.frombuffer(raw, np.float32).copy()
         hop = 441; nn = len(x) // hop; e0 = 20 * np.log10(np.sqrt(np.mean(x[:nn*hop].reshape(nn, hop) ** 2, axis=1)) + 1e-9)
         on = int(np.argmax(e0 > e0.max() - 30)); x = x[max(0, on - 1) * hop:]  # start 10 ms before the voice: the take's lead-in (and the denoiser's delay) made lines feel late
+        L0 = loud(x); x = comp(tame(x)); x *= L0 / max(loud(x), 1e-9)  # same loud level as before, so the editor's volume sliders still match
         fi, fo = int(0.005 * SR), int(0.06 * SR); x[:fi] *= np.linspace(0, 1, fi); x[-fo:] *= np.linspace(1, 0, fo)
         hop = 441; nn = len(x) // hop; e = np.sqrt(np.mean(x[:nn*hop].reshape(nn, hop) ** 2, axis=1)); rms = np.percentile(e, 90)
         if d.get('manual'):  # voice-editor takes: keep the recording's level (the editor's volume sliders were set against it), only pull outlier takes toward their category's median, at most 6 dB (tools/voice-editor.html previews the same)

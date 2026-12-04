@@ -245,7 +245,7 @@
   // Not every event speaks (Jeffry 2026-12-04: keep it fresh): a chance per kind, rarer for events that happen all the time, plus a 4 s quiet gap after any line. Faster is chattier: the chance grows from x1 at 2000 u/s to x2.5 at 4500 u/s (Voice.speed, the recent top speed, set by the game), never above 60 percent (V_MAX) so it does not get tiring. ?voice=all in the URL makes every event speak (testing).
   const V_CHANCE = { land: 0.10, gate: 0.12, air: 0.20, speed: 0.20, rocket: 0.25, start: 0.20, fall: 0.25, finish: 0.50 }, V_GAP = 4, V_MAX = 0.6, V_ALL = /[?&]voice=all/.test(location.search);
   let vT = -1e9;
-  const VV = 6; // bump after re-cutting voice/ (Safari caches the clips)
+  const VV = 7; // bump after re-cutting voice/ (Safari caches the clips)
   const vRaw = {}, vBuf = {}, vLast = {}; let vSrc = null, vFx = {};
   fetch('voice/voice.json?v=' + VV).then(r => r.json()).then(m => { vFx = m._fx || {}; delete m._fx; for (const k in m) vRaw[k] = m[k].map(x => fetch('voice/' + x.f + '?v=' + VV).then(r => r.arrayBuffer()).catch(() => null)); if (ctx) Voice.warm(); }).catch(() => {}); // warm here too: the first touch may come before the list has loaded, and decoding on demand lagged lines by up to a second on iPhone
   async function vGet(k, i) { // decoded lazily: decodeAudioData needs the context, which exists only after the first touch
