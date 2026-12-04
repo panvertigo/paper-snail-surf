@@ -39,6 +39,7 @@ canvas{display:block;touch-action:none}
 #wr b{color:#ffd98a;font-weight:600}
 #board{position:fixed;left:50%;top:calc(50% + 74px);transform:translateX(-50%);background:#000a;padding:10px 14px;border-radius:12px;font-size:14px;text-align:center;max-width:82vw;line-height:1.45}
 #board[hidden]{display:none}
+#board.low{top:auto;bottom:calc(env(safe-area-inset-bottom) + 18px);padding:6px 14px;font-size:13px;line-height:1.3}
 #board input{width:120px;padding:7px 9px;border:0;border-radius:8px;background:#ffffff26;color:#fff;font-size:16px}
 #board button{padding:7px 12px;border:0;border-radius:8px;background:#3fc1c9;color:#000;font-size:14px;font-weight:600}
 #board small{color:#9fb0c8;font-size:12px}
@@ -84,7 +85,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #233 2026-12-03 21:29</div>
+<div id="build">build #234 2026-12-03 21:38</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -2717,10 +2718,10 @@ var Board = (() => { /* var: toStart() may run before this line on load */
   function watchStart(g) {
     toStart(true); mat.wait = false; mat.t = -1; $('lb').hidden = true; showMsg('');
     if (wrNpc) { wrSaved = { s: wrNpc.s, n: wrNpc.n }; wrNpc.s = [0, -1e7, 0, 0, 100, 0, 0, -1e7, 0, 0, 100, 0]; wrNpc.n = 2; } /* the gold twin would sit inside the replay */
-    watchR = { s: g.ghost, n: g.ghost.length / 6, t: 0 }; show('Watching <b>' + esc(g.tag) + '</b>  ' + fmt(g.ms) + '<br><small>tap to stop</small>');
+    watchR = { s: g.ghost, n: g.ghost.length / 6, t: 0 }; $('board').classList.add('low'); show('Watching <b>' + esc(g.tag) + '</b>  ' + fmt(g.ms) + '<br><small>tap to stop</small>');
   }
   function watchStop() {
-    if (!watchR) return; watchR = null; if (wrNpc && wrSaved) { wrNpc.s = wrSaved.s; wrNpc.n = wrSaved.n; } wrSaved = null;
+    if (!watchR) return; watchR = null; $('board').classList.remove('low'); if (wrNpc && wrSaved) { wrNpc.s = wrSaved.s; wrNpc.n = wrSaved.n; } wrSaved = null;
     toStart(true); showMsg(START_MSG); hud();
   }
   function watchFrame(dt) {
