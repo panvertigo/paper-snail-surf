@@ -85,7 +85,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #238 2026-12-03 22:18</div>
+<div id="build">build #239 2026-12-03 22:57</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -1925,25 +1925,28 @@ if (typeof LEVEL === 'number' && stageMeta.park) { // park company: skaters wall
 // and the bird eases toward it at its own pace, so the distance and angle keep changing. The flock size drifts, and birds arrive from, and leave to, the edges of the view. Cosmetic only.
 const birds = [];
 if (!/^#edit/.test(location.hash)) {
-  const cols = [0xfff0d8, 0xf4a6b8, 0xc7a8f0, 0xa8e6c8, 0xffc9a0, 0xffe39a, 0x7b5434, 0x5c3b24, 0x9a6b42, 0x1d1b20, 0x2b2629], wg = new THREE.BufferGeometry(); /* pastel paper, plus some brown and black birds */
+  const cols = [0xfff0d8, 0xf4a6b8, 0xc7a8f0, 0xa8e6c8, 0xffc9a0, 0xffe39a, 0xa8d8ff, 0xffb8e8], wg = new THREE.BufferGeometry(); /* pastel paper; each bird shimmers slowly between two of these (see updateBirds) */
   wg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.55, 0, 0, 0.6, 1, 0.08, 0.25], 3)); wg.computeVertexNormals();
   const bg = new THREE.ConeGeometry(0.16, 1.1, 4); bg.rotateX(-Math.PI / 2);
   for (let i = 0; i < 34; i++) { // the pool: the flock grows with speed (see updateBirds), up to this many
-    const grp = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: cols[Math.random() * cols.length | 0], side: THREE.DoubleSide, fog: false });
+    const c1 = Math.random() * cols.length | 0, c2 = (c1 + 1 + (Math.random() * (cols.length - 1) | 0)) % cols.length;
+    const grp = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: cols[c1], side: THREE.DoubleSide, fog: false });
     const body = new THREE.Mesh(bg, mat), wl = new THREE.Mesh(wg, mat), wr = new THREE.Mesh(wg, mat); wr.scale.x = -1;
     const pl = new THREE.Group(), pr = new THREE.Group(); pl.add(wl); pr.add(wr); grp.add(body, pl, pr); grp.visible = false; scene.add(grp);
-    birds.push({ grp, pl, pr, on: false, out: false, s: 0, l: 0, h: 0, sc: 0 });
+    birds.push({ grp, pl, pr, mat, ca: new THREE.Color(cols[c1]), cb: new THREE.Color(cols[c2]), cw: 0.0004 + Math.random() * 0.0009, on: false, out: false, sc: 0 });
   }
 }
-let birdK = 0, airH = 0, birdSpawn = 0;
+let birdK = 0, airH = 0, birdSpawn = 0, birdPeak = 0;
 function updateBirds(now, speed, dt) { // joins you only on a big launch: airborne, well above a ramp, and fast
   if (!birds.length) return;
-  const want = !contactN && state === 'run' && airH > 450 ? Math.max(0, Math.min(1, (speed - 1800) / 600)) : 0; birdK += (want - birdK) * (want > birdK ? 0.03 : 0.06);
-  if (birdK < 0.02) { for (const b of birds) { b.on = false; b.grp.visible = false; } return; }
+  const want = !contactN && state === 'run' && airH > 450 ? Math.max(0, Math.min(1, (speed - 1800) / 600)) : 0; if (want > 0) birdPeak = Math.max(birdPeak, speed);
+  if (want > birdK) birdK += (want - birdK) * 0.03;
+  else { const tau = state === 'run' ? 0.25 + 3.25 * Math.max(0, Math.min(1, (birdPeak - 3500) / 3500)) : 0.2; birdK += (want - birdK) * (1 - Math.exp(-dt / tau)); } // landing after a very fast flight: the flock lingers (up to about 3.5 s) and peels away, instead of vanishing
+  if (birdK < 0.02) { birdPeak = 0; for (const b of birds) { b.on = false; b.grp.visible = false; } return; }
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx, sf = Math.max(0, Math.min(1, (speed - 2000) / 6000)), target = Math.min(birds.length, Math.round((2 + 5 * (0.5 + 0.5 * Math.sin(now / 8000 + 1.3)) * (0.6 + 0.4 * Math.sin(now / 3100)) + 27 * Math.pow(sf, 1.15)) * (0.8 + 0.2 * Math.sin(now / 5200)))); // flock size drifts, and grows from a handful at 2k u/s to about 30 near 8k
   let active = 0; for (const b of birds) if (b.on && !b.out) active++;
   birdSpawn -= dt;
-  if (active < target && birdSpawn <= 0) { // one or two arrive from the edge of the view
+  if (want > 0 && active < target && birdSpawn <= 0) { // one or two arrive from the edge of the view
     birdSpawn = (0.5 + Math.random() * 1.6) / (1 + 3.5 * sf); let n = 1 + (Math.random() * 2 | 0) + Math.floor(3 * sf), side = Math.random() < 0.5 ? -1 : 1;
     for (const b of birds) { if (n <= 0) break; if (b.on) continue; n--; b.on = true; b.out = false; b.sc = 0;
       b.s0 = -400 + Math.random() * 2600; b.l0 = (Math.random() < 0.5 ? -1 : 1) * (500 + Math.random() * 1800); b.h0 = 150 + Math.random() * 700; // home station, relative to the snail
@@ -1954,7 +1957,7 @@ function updateBirds(now, speed, dt) { // joins you only on a big launch: airbor
   }
   for (const b of birds) {
     if (!b.on) { b.grp.visible = false; continue; }
-    b.life -= dt; if (!b.out && (b.life <= 0 || active > target + 1)) { b.out = true; b.life = 99; active--; } // leave when its time is up, or the flock is too big
+    b.life -= dt; if (!b.out && (b.life <= 0 || (want > 0 && active > target + 1) || (want === 0 && Math.random() < dt * 0.8))) { b.out = true; b.life = 99; active--; } // leave when its time is up, or the flock is too big
     // Where it is relative to you now (s ahead, l to the right, h up); used to leave and to drop strays.
     const dx = b.x - rp.x, dz = b.z - rp.z, cs = dx * fx + dz * fz, cl = dx * rx + dz * rz;
     let ts, tl, th;
@@ -1971,6 +1974,7 @@ function updateBirds(now, speed, dt) { // joins you only on a big launch: airbor
     // Nose along its own flight path, banking into its own turn (sideways acceleration), both eased so it does not twitch.
     const hs = Math.hypot(b.vx, b.vz); if (hs > 50) { const hy = Math.atan2(-b.vx, -b.vz); let d = hy - b.yaw; d -= 6.2832 * Math.round(d / 6.2832); b.yaw += d * (1 - Math.exp(-dt * 6)); }
     const lat = hs > 50 ? (ax * b.vz - az * b.vx) / hs : 0, bk = Math.max(-0.8, Math.min(0.8, -lat / 3000)); b.bank += (bk - b.bank) * (1 - Math.exp(-dt * 4));
+    b.mat.color.copy(b.ca).lerp(b.cb, 0.5 + 0.5 * Math.sin(now * b.cw + b.p * 3)); /* slow shimmer between its two colours */
     b.grp.rotation.set(0, b.yaw, b.bank); b.grp.scale.setScalar(b.span * birdK * b.sc); b.grp.visible = !intro.on;
     const burst = Math.max(0, Math.sin(now / 2300 + b.p * 5)), fl = Math.sin(now * b.fl + b.p) * (0.15 + 0.6 * burst); b.pl.rotation.z = fl; b.pr.rotation.z = -fl; // flap in bursts, then glide
   }
