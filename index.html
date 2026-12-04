@@ -85,7 +85,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #235 2026-12-03 21:45</div>
+<div id="build">build #236 2026-12-03 22:08</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -123,7 +123,7 @@ canvas{display:block;touch-action:none}
 <div id="msg"></div>
 <div id="flash"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="music.js?v=75"></script>
+<script src="music.js?v=76"></script>
 <script src="racers.js"></script>
 <script src="courses.js?v=4"></script>
 <script src="solver.js?v=2"></script>
@@ -2042,7 +2042,7 @@ function updateSnail(dt, now, speed) {
   tmpM.makeBasis(tmpR, sUp, tmpB); snail.quaternion.setFromRotationMatrix(tmpM);
   snail.position.set(rp.x - sUp.x * P.r, rp.y - sUp.y * P.r, rp.z - sUp.z * P.r);
   // Squash & stretch: two damped springs. Landing kicks a vertical squash, launch kicks a forward stretch; both overshoot and wobble.
-  if (squash > lastSquash + 0.005) { sqYv -= squash * 40; /* landing sound removed for now */ }            // touchdown (physics sets squash from impact speed)
+  if (squash > lastSquash + 0.005) { sqYv -= squash * 40; if (state === 'run') Voice.play('land'); /* landing sound removed for now; the voice says it */ }            // touchdown (physics sets squash from impact speed)
   lastSquash = squash; squash *= Math.exp(-dt * 9);
   const touching = !!contactN;
   if (wasTouching && !touching && state === 'run') { stZv += 3.4 + Math.min(3.2, speed / 800); Sfx.launch(speed); } // launch
@@ -2514,7 +2514,7 @@ function fail() {
   if (Board.watching()) { Board.watchStop(); return; }
   const pct = progressPct(), t = tRun, furthest = pct > reach; if (furthest) { reach = pct; store.set(RK, reach); }
   $('flash').style.opacity = .3; setTimeout(() => $('flash').style.opacity = 0, 120);
-  Sfx.splat(); toStart(true);
+  Sfx.splat(); Voice.play('fall'); toStart(true);
   showMsg('<b>' + pct + '%</b><br>' + t.toFixed(1) + 's' + (best ? '' : furthest ? '  ·  furthest yet' : '  ·  furthest ' + reach + '%') + '<br>Touch to go again'); hud();
 }
 let loopFly = false, loopFloor = -1e9, cannonT = null; const G0 = P.g, MAXV0 = P.maxvel; let loopG = 0.4; // after a cannon shot the clock waits until you touch a ramp, and gravity is lighter on the way back (the flight is free: you steer it yourself)
@@ -2537,8 +2537,8 @@ function fireCannon() { // aim from the pad at the start along a ballistic arc, 
   setTheme(0, true); Music.at(0); Sfx.portal(); fovKick += 20; showMsg(''); prevPos.copy(pos); hud();
 }
 function finish() {
-  if (Board.watching()) { state = 'done'; Sfx.finish(); return; } /* a replay never touches your bests */
-  state = 'done'; Sfx.finish(); if (!aheadFin) Music.trigger('finish'); Music.end();
+  if (Board.watching()) { state = 'done'; Sfx.finish(); Voice.play('finish'); return; } /* a replay never touches your bests */
+  state = 'done'; Sfx.finish(); Voice.play('finish'); if (!aheadFin) Music.trigger('finish'); Music.end();
   if (flow.score > flow.best) { flow.best = flow.score; flow.newBest = true; store.set('surf_style_L' + LKEY, String(Math.round(flow.score))); }
   const prev = best, pb = !flyStart && (!best || tRun < best), diff = prev ? (tRun - prev >= 0 ? '+' : '') + (tRun - prev).toFixed(2) : '';
   if (!flyStart && sectNow.length === 2) sectDone(); // sector 3 is judged against the old ghost, before this run replaces it
@@ -2939,6 +2939,21 @@ function puffInit() {
     p.x = rp.x + p.o[0] * 2.6; p.y = rp.y + p.o[1] * 2.6; p.z = rp.z + p.o[2] * 2.6;
   }
 }
+// Snail voice (music.js Voice, takes in voice/). Outside the physics: reads the state, never changes it. TESTING: every event speaks.
+const VO = { st: 'ready', air: 0, airSaid: true, fast: false, rk: -1, touched: false, calm: 0, knockT: 0 };
+function voiceTick(vs0, vc0) { // after each physics tick: a gate (or wall) knock = a sudden loss of speed in the air or mid-ramp, not within 0.15 s of landing or leaving a ramp (a landing sheds speed over a few ticks)
+  if (state !== 'run') return;
+  if (vc0 !== !!contactN || squash > 0.02) { VO.calm = 15; return; } if (VO.calm > 0) { VO.calm--; return; }
+  const vs1 = vel.x * vel.x + vel.y * vel.y + vel.z * vel.z; if (vs0 > 250000 && Math.sqrt(vs0) - Math.sqrt(vs1) > 250 && simTick - VO.knockT > 30) { VO.knockT = simTick; Voice.play('gate'); }
+}
+function voiceFrame(dt) {
+  if (VO.st !== state) { if (state === 'run' && VO.st === 'ready' && !loopFly) { Voice.play('start'); VO.touched = false; VO.air = 0; VO.airSaid = true; VO.fast = false; } VO.st = state; }
+  if (state !== 'run') return;
+  if (rocket.t >= 0 && VO.rk < 0) Voice.play('rocket'); VO.rk = rocket.t;
+  if (contactN) { VO.touched = true; VO.air = 0; VO.airSaid = false; }
+  else if (VO.touched && !VO.airSaid && (VO.air += dt) > 1.2) { VO.airSaid = true; Voice.play('air'); } /* a long flight (not the drop at the start) */
+  const sp = Math.hypot(vel.x, vel.z); if (!VO.fast && sp > 3000) { VO.fast = true; Voice.play('speed'); } else if (VO.fast && sp < 2400) VO.fast = false;
+}
 let hudT = 0, progT = 0; const CAMQ = Q.get('cam') ? Q.get('cam').split(',').map(Number) : null;
 const SLOWMO = Math.max(0.02, Math.min(1, parseFloat(Q.get('slow')) || 1)); // ?slow=0.15 plays everything at 15 percent speed (to inspect animations)
 function frame(now) {
@@ -2948,8 +2963,9 @@ function frame(now) {
   if (state === 'run' && mat.wait) { acc = 0; prevPos.copy(pos); } // the press frame itself: the arrival starts next frame
   else if (state === 'run') {
     acc += dt * gameSpeed; // sim runs faster than real time; timer and bests stay in sim seconds
-    while (acc >= P.dt && state === 'run') { prevPos.copy(pos); if (loopFly) guardRail(); else Board.tick(); step(); if (state === 'run' && loopFly) { if (contactN) setLoop(false); } else if (state === 'run') { tRun += P.dt; if (!flyStart) sectTick(); if (++ghostTick % 10 === 0) { const c = contactN || [0, 1, 0]; ghostRec.push(Math.round(pos.x), Math.round(pos.y), Math.round(pos.z), Math.round(c[0] * 100), Math.round(c[1] * 100), Math.round(c[2] * 100)); } } acc -= P.dt; }
+    while (acc >= P.dt && state === 'run') { prevPos.copy(pos); if (loopFly) guardRail(); else Board.tick(); const vs0 = vel.x * vel.x + vel.y * vel.y + vel.z * vel.z, vc0 = !!contactN; step(); voiceTick(vs0, vc0); if (state === 'run' && loopFly) { if (contactN) setLoop(false); } else if (state === 'run') { tRun += P.dt; if (!flyStart) sectTick(); if (++ghostTick % 10 === 0) { const c = contactN || [0, 1, 0]; ghostRec.push(Math.round(pos.x), Math.round(pos.y), Math.round(pos.z), Math.round(c[0] * 100), Math.round(c[1] * 100), Math.round(c[2] * 100)); } } acc -= P.dt; }
   } else { acc = 0; Board.watchFrame(dt); prevPos.copy(pos); }
+  voiceFrame(dt);
   if (musicArm && state === 'run') { let go = !!contactN; if (!go && vel.y < -200) { const sb = surfaceBelow(pos); go = !!sb && sb.t / -vel.y < 0.17; } if (go) { musicArm = false; Music.at(0); } } // the song starts just before the snail lands (the engine adds about 0.1 s and the track's first note is 70 ms in), so the first note lands with the snail
   rp.lerpVectors(prevPos, pos, state === 'run' ? acc / P.dt : 1);
   const speed = Math.hypot(vel.x, vel.z);

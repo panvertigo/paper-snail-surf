@@ -66,3 +66,4 @@ Design taste (Jeffry): the game's value is vibes and the sensation of speed. Cou
 
 ## v1 scope
 3 stages, friend ghosts, friend leaderboards (Game Center). User-made maps in v2.
+- Snail voice (2026-12-03): Jeffry's recordings in voice/raw/ (not in git: private takes with talk and giggles), cut into voice/<kind><n>.m4a + voice/voice.json by `python tools/voice-seg.py voice/raw segs.json` then `python tools/voice-cut.py segs.json voice/raw voice` (needs `pip install imageio-ffmpeg numpy`). Kinds: start, land, air, speed, gate, rocket, fall, finish. Voice.play(kind) in music.js; hooks in index.html (voiceTick / voiceFrame, fail, finish, landing squash). TESTING mode: every event speaks; release needs a cooldown (~3 s) and a chance per event. Bump music.js?v= when music.js changes (Safari caches it).

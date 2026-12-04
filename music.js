@@ -28,6 +28,7 @@
     if (silentEl) { const p = silentEl.play(); if (p && p.catch) p.catch(() => {}); }
     if (!timer) timer = setInterval(tick, 50);
     if (ctx.state === 'running') unlocked = true;
+    if (globalThis.Voice && !unlock.v) { unlock.v = true; setTimeout(() => Voice.warm(), 300); }
   }
   ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, () => { if (!unlocked || (ctx && ctx.state !== 'running')) unlock(); }, { capture: true, passive: true }));
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') unlocked = false; });
@@ -202,6 +203,27 @@
     checkpoint() { if (!ok()) return; const t = q(0.5); [523, 659, 784].forEach((f, i) => tone(f, f, t + i * 0.11, 0.4, 0.2, 'triangle')); },
     splat() { if (!ok()) return; const t = at(); noise(t, 0.3, 0.4, 1200, 90); tone(150, 55, t, 0.25, 0.4); },
     finish() { if (!ok()) return; const t = q(0.5); [523, 659, 784, 1047].forEach((f, i) => tone(f, f, t + i * 0.12, 0.7, 0.22, 'triangle')); },
+  };
+
+  // ---------- snail voice (recorded takes, voice/*.m4a listed in voice/voice.json) ----------
+  // play(kind) picks a random take of that kind (never the same one twice in a row) and cuts off the line still playing, so lines never pile up.
+  // TESTING: every event plays. For release add a cooldown (about 3 s) and a chance per event.
+  const vRaw = {}, vBuf = {}, vLast = {}; let vSrc = null;
+  fetch('voice/voice.json').then(r => r.json()).then(m => { for (const k in m) vRaw[k] = m[k].map(x => fetch('voice/' + x.f).then(r => r.arrayBuffer()).catch(() => null)); }).catch(() => {});
+  async function vGet(k, i) { // decoded lazily: decodeAudioData needs the context, which exists only after the first touch
+    const key = k + i; if (vBuf[key] !== undefined) return vBuf[key];
+    vBuf[key] = null; const ab = await vRaw[k][i]; if (!ab || !ctx) { delete vBuf[key]; return null; }
+    try { vBuf[key] = await new Promise((res, rej) => ctx.decodeAudioData(ab.slice(0), res, rej)); } catch (e) { vBuf[key] = null; } return vBuf[key];
+  };
+  globalThis.Voice = {
+    async play(kind, vol = 1) {
+      if (!ok() || !vRaw[kind] || !vRaw[kind].length) return;
+      const n = vRaw[kind].length; let i = Math.floor(Math.random() * n); if (n > 1 && i === vLast[kind]) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n; vLast[kind] = i;
+      const b = await vGet(kind, i); if (!b) return;
+      if (vSrc) { try { vSrc.stop(); } catch (e) {} }
+      const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = vol; s.buffer = b; s.connect(g); g.connect(sfxBus); s.start(); vSrc = s; s.onended = () => { if (vSrc === s) vSrc = null; };
+    },
+    warm() { if (!ctx) return; for (const k in vRaw) vRaw[k].forEach((_, i) => vGet(k, i)); }, // decode everything once audio is unlocked
   };
 })();
 
