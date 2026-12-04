@@ -5,9 +5,7 @@ const fs = require('fs'), f = process.argv[2] || 'index.html', d = new Date(), p
   const vm = require('vm'), src = fs.readFileSync(f, 'utf8'), bad = [];
   [...src.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g)].forEach((m, i) => { try { new vm.Script(m[1], { filename: f + ' script ' + i }); } catch (e) { bad.push(f + ' script ' + i + ': ' + e.message); } });
   for (const j of ['music.js', 'editor.js']) if (fs.existsSync(j)) try { new vm.Script(fs.readFileSync(j, 'utf8'), { filename: j }); } catch (e) { bad.push(j + ': ' + e.message); }
-  if (bad.length) { console.error('SYNTAX ERROR, not stamped:
-' + bad.join('
-')); process.exit(1); }
+  if (bad.length) { console.error('SYNTAX ERROR, not stamped:\n' + bad.join('\n')); process.exit(1); }
 }
 const t = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 let n = ''; try { n = '#' + (+require('child_process').execSync('git rev-list --count HEAD').toString().trim() + 1) + ' '; } catch (e) {}
