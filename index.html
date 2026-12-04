@@ -85,7 +85,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #234 2026-12-03 21:38</div>
+<div id="build">build #235 2026-12-03 21:45</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -1895,7 +1895,7 @@ if ((typeof LEVEL === 'number' || LEVEL === 'custom') && !/^#edit/.test(location
   for (const r of (globalThis.RACERS && RACERS[LEVEL]) || []) { const o = makeNpc(r.c, 1.25); o.s = r.s; o.n = r.s.length / 6; npcs.racers.push(o); }
   try { const gs = JSON.parse(store.get(GK) || 'null'); if (gs && gs.length > 12 && !stageMeta.park) { // your best run, as a see-through snail
     const o = makeNpc(0xffffff, 1.25); o.g.traverse(m => { if (m.material && !Array.isArray(m.material)) { m.material.transparent = true; m.material.opacity = 0.45; } else if (Array.isArray(m.material)) m.material.forEach(q => { q.transparent = true; q.opacity = 0.45; }); });
-    o.s = gs; o.n = gs.length / 6; o.ghost = true; npcs.racers.push(o); } } catch (e) {}
+    o.s = gs; o.n = gs.length / 6; o.ghost = true; o.mine = true; npcs.racers.push(o); } } catch (e) {}
 }
 // Other snails on file courses: recorded bots (tools/make-field.js). Each run deals a few of them to every sector, at random; they leave the line beside you and play in step from there, so they stay near and drift ahead or behind by their own pace.
 function warmNpcs() { // compile the snails' shaders now, while loading, not the first time one fades in at a sector line (a visible hitch on phones)
@@ -1973,7 +1973,7 @@ function updateNpcs(now) {
   } return; }
   const t = state === 'ready' || state === 'done' && false ? tRun : tRun;
   for (const o of npcs.racers) {
-    if ((o.ghost || o.field) && !showGhost) { o.g.visible = false; continue; }
+    if ((o.ghost || o.field) && !showGhost || o.mine && Board && Board.watching()) { o.g.visible = false; continue; } /* watching a replay: your own best would sit inside it (two snails, four eyes) */
     let tt = t;
     if (o.field) { // dealt to some sectors: fades in beside you at the line, then plays in step with you
       if (!sectLines.length || flyStart) { o.g.visible = false; continue; }
@@ -2511,6 +2511,7 @@ function resetRun() { toStart(false); sectClear(); showMsg(START_MSG); hud(); }
 function onStage(k) { Sfx.checkpoint(); } // imported maps: a teleport into the next stage
 function fail() {
   if (loopFly && pos.y > loopFloor) return; // flying back from the cannon: only a drop well below the pad counts as a miss
+  if (Board.watching()) { Board.watchStop(); return; }
   const pct = progressPct(), t = tRun, furthest = pct > reach; if (furthest) { reach = pct; store.set(RK, reach); }
   $('flash').style.opacity = .3; setTimeout(() => $('flash').style.opacity = 0, 120);
   Sfx.splat(); toStart(true);
@@ -2536,6 +2537,7 @@ function fireCannon() { // aim from the pad at the start along a ballistic arc, 
   setTheme(0, true); Music.at(0); Sfx.portal(); fovKick += 20; showMsg(''); prevPos.copy(pos); hud();
 }
 function finish() {
+  if (Board.watching()) { state = 'done'; Sfx.finish(); return; } /* a replay never touches your bests */
   state = 'done'; Sfx.finish(); if (!aheadFin) Music.trigger('finish'); Music.end();
   if (flow.score > flow.best) { flow.best = flow.score; flow.newBest = true; store.set('surf_style_L' + LKEY, String(Math.round(flow.score))); }
   const prev = best, pb = !flyStart && (!best || tRun < best), diff = prev ? (tRun - prev >= 0 ? '+' : '') + (tRun - prev).toFixed(2) : '';
@@ -2709,16 +2711,20 @@ var Board = (() => { /* var: toStart() may run before this line on load */
         pick = g; ghost(); line(); el.hidden = true; if (!showGhost) { showGhost = true; store.set('surf_ghostshow', '1'); syncSettings(); } /* you asked to see it */
       } catch (e) {} });
     el.querySelectorAll('button.cam').forEach(bt => bt.onclick = async e => { e.stopPropagation(); const r = top[+bt.dataset.w]; if (!r) return;
-      try { const g = (await rpc('board_ghost_of', { b: id(), t: r.tag }))[0]; if (!g || !g.ghost || g.ghost.length < 18) { bt.textContent = 'no ghost'; return; } watchStart(g); } catch (e2) {} });
+      try { const g = (await rpc('board_replay_of', { b: id(), t: r.tag }))[0]; if (!g || !(g.replay || g.ghost && g.ghost.length >= 18)) { bt.textContent = 'no ghost'; return; } watchStart(g); } catch (e2) {} });
     if (!tag) $('bdngo').onclick = async () => { const v = $('bdnew').value.trim(); if (!v) return; try { const k = key || newKey(), r = await call({ op: 'claim', key: k, tag: v }); key = k; tag = r.tag; store.set('surf_board_key', key); store.set('surf_board_tag', tag); await load(); } catch (e) { $('bdnew').value = ''; $('bdnew').placeholder = e.message; } };
     if (!tag) $('bdcgo').onclick = async () => { const k = $('bdcode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); try { const r = await call({ op: 'whoami', key: k }); if (r.tag) { key = k; tag = r.tag; store.set('surf_board_key', key); store.set('surf_board_tag', tag); await load(); } else $('bdcode').value = 'not found'; } catch (e) { $('bdcode').value = 'not found'; } };
   }
-  // Watch: your own snail replays a board run (its 10 Hz track) with the normal camera; other ghosts play along. Any tap or key stops it and puts you back at the start.
+  // Watch: your own snail replays a board run with the normal camera; other ghosts play along. Any tap or key stops it and puts you back at the start.
+  // Checked runs come with their inputs: the real physics re-runs them tick by tick (exact, rocket included; flyStart keeps bests and sectors untouched). Imported runs only have the 10 Hz track, played by watchFrame.
   let watchR = null, wrSaved = null;
+  const unrle = a => { const o = []; for (const x of a) if (Array.isArray(x)) for (let i = 0; i < x[1]; i++) o.push(x[0]); else o.push(x); return o; };
   function watchStart(g) {
     toStart(true); mat.wait = false; mat.t = -1; $('lb').hidden = true; showMsg('');
     if (wrNpc) { wrSaved = { s: wrNpc.s, n: wrNpc.n }; wrNpc.s = [0, -1e7, 0, 0, 100, 0, 0, -1e7, 0, 0, 100, 0]; wrNpc.n = 2; } /* the gold twin would sit inside the replay */
-    watchR = { s: g.ghost, n: g.ghost.length / 6, t: 0 }; $('board').classList.add('low'); show('Watching <b>' + esc(g.tag) + '</b>  ' + fmt(g.ms) + '<br><small>tap to stop</small>');
+    if (g.replay) { watchR = { T: unrle(g.replay.t), F: unrle(g.replay.f), i: 0, t: 0 }; yaw = g.replay.yaw; flyStart = true; state = 'run'; }
+    else watchR = { s: g.ghost, n: g.ghost.length / 6, t: 0 };
+    $('board').classList.add('low'); show('Watching <b>' + esc(g.tag) + '</b>  ' + fmt(g.ms) + '<br><small>tap to stop</small>');
   }
   function watchStop() {
     if (!watchR) return; watchR = null; $('board').classList.remove('low'); if (wrNpc && wrSaved) { wrNpc.s = wrSaved.s; wrNpc.n = wrSaved.n; } wrSaved = null;
@@ -2726,6 +2732,7 @@ var Board = (() => { /* var: toStart() may run before this line on load */
   }
   function watchFrame(dt) {
     const W = watchR; if (!W) return false; W.t += dt;
+    if (W.T) { if ((W.done = (W.done || 0) + dt) > 1.5) watchStop(); return false; } /* input replay: called only once it has finished; 1.5 s on the finish */
     if (W.t * 10 > W.n + 15) { watchStop(); return false; } /* 1.5 s on the finish, then back to the start */
     const S = W.s, f = Math.min(W.n - 1, W.t * 10), i = Math.max(0, Math.min(W.n - 2, Math.floor(f))), a = f - i, A = i * 6, B = A + 6, L = k => S[A + k] + (S[B + k] - S[A + k]) * a;
     const dx = S[B] - S[A], dy = S[B + 1] - S[A + 1], dz = S[B + 2] - S[A + 2];
@@ -2742,6 +2749,7 @@ var Board = (() => { /* var: toStart() may run before this line on load */
       if (!keep) { gen++; show(''); } else { const g0 = gen; setTimeout(() => { if (gen === g0 && state === 'run' && !(document.activeElement && document.activeElement.id === 'bdname')) show(''); }, 6000); }
     },
     tick() { // before each counted physics tick: rounds the turn to 1e-5 rad (the remainder carries over), so the run is exactly what the server replays
+      const W = watchR; if (W && W.T) { const i = W.i++, f = i < W.F.length ? W.F[i] : 4; cmd.turn = i < W.T.length ? W.T[i] / 1e5 : 0; cmd.touch = f % 3 - 1; cmd.key = Math.floor(f / 3) % 3 - 1; cmd.boost = f >= 9 ? 1 : 0; return; } /* watching: feed the recorded inputs */
       if (!T.length) yaw0 = yaw;
       cmd.turn += carry; const q = Math.round(cmd.turn * 1e5); carry = cmd.turn - q / 1e5; cmd.turn = q / 1e5;
       T.push(q); F.push((cmd.touch > 0 ? 2 : cmd.touch < 0 ? 0 : 1) + 3 * (cmd.key > 0 ? 2 : cmd.key < 0 ? 0 : 1) + (cmd.boost ? 9 : 0));

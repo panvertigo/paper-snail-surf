@@ -1,7 +1,7 @@
 # Leaderboard (2026-12-03)
 
 ## What players see
-- One quiet pill under your best (top left, small gold podium icon, faint border): `Record 74.46 name · your rank: #3 +1.20`, or "Record: nobody yet". Tapping it opens the leaderboard popup: top 10 for this level, tap a time to race that run's ghost (gold snail; turns Ghosts on) or its camera icon to watch it (your snail replays the run with the normal camera; any tap stops), your name and code or pick a name / type a code.
+- One quiet pill under your best (top left, small gold podium icon, faint border): `Record 74.46 name · your rank: #3 +1.20`, or "Record: nobody yet". Tapping it opens the leaderboard popup: top 10 for this level, tap a time to race that run's ghost (gold snail; turns Ghosts on) or its camera icon to watch it (your snail re-runs that run's checked inputs through the real physics via board_replay_of, migration 004, so rocket and all are exact and it finishes on the board time; imported runs have no inputs and play their 10 Hz track instead; your own white ghost is hidden while watching; the "Watching" box sits at the bottom; any tap stops; bests and sectors are never touched), your name and code or pick a name / type a code.
 - The record run plays as a pale gold ghost snail (hidden by the Ghosts toggle; not shown when the record is yours, your own ghost already is).
 - After a counted finish: a small box under the time. No name yet: "Put 74.46 on the leaderboard?" with a name field. Named: your rank, or "World record!".
 
