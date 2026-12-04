@@ -30,7 +30,9 @@ for name, d in segs.items():
         t0, t1 = (a, b) if d.get('manual') else (max(0, a - 0.06), min(d['dur'], b + 0.15))
         raw = subprocess.run([FF, '-v', 'error', '-ss', str(t0), '-to', str(t1), '-i', glob.glob('%s/%s.*' % (src, name))[0], '-ac', '1', '-ar', str(SR), '-af', 'highpass=f=90,afftdn=nf=-45', '-f', 'f32le', '-'], capture_output=True).stdout
         x = np.frombuffer(raw, np.float32).copy()
-        fi, fo = int(0.01 * SR), int(0.06 * SR); x[:fi] *= np.linspace(0, 1, fi); x[-fo:] *= np.linspace(1, 0, fo)
+        hop = 441; nn = len(x) // hop; e0 = 20 * np.log10(np.sqrt(np.mean(x[:nn*hop].reshape(nn, hop) ** 2, axis=1)) + 1e-9)
+        on = int(np.argmax(e0 > e0.max() - 30)); x = x[max(0, on - 1) * hop:]  # start 10 ms before the voice: the take's lead-in (and the denoiser's delay) made lines feel late
+        fi, fo = int(0.005 * SR), int(0.06 * SR); x[:fi] *= np.linspace(0, 1, fi); x[-fo:] *= np.linspace(1, 0, fo)
         hop = 441; nn = len(x) // hop; e = np.sqrt(np.mean(x[:nn*hop].reshape(nn, hop) ** 2, axis=1)); rms = np.percentile(e, 90)
         if d.get('manual'):  # voice-editor takes: keep the recording's level (the editor's volume sliders were set against it), only pull outlier takes toward their category's median, at most 6 dB (tools/voice-editor.html previews the same)
             g = 10 ** (np.clip(MED[k] - 20 * np.log10(max(rms, 1e-6)), -6, 6) / 20)

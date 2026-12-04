@@ -245,9 +245,9 @@
   // Not every event speaks (Jeffry 2026-12-04: keep it fresh): a chance per kind, rarer for events that happen all the time, plus a 4 s quiet gap after any line. Faster is chattier: the chance grows from x1 at 2000 u/s to x2.5 at 4500 u/s (Voice.speed, the recent top speed, set by the game), never above 60 percent (V_MAX) so it does not get tiring. ?voice=all in the URL makes every event speak (testing).
   const V_CHANCE = { land: 0.10, gate: 0.12, air: 0.20, speed: 0.20, rocket: 0.25, start: 0.20, fall: 0.25, finish: 0.50 }, V_GAP = 4, V_MAX = 0.6, V_ALL = /[?&]voice=all/.test(location.search);
   let vT = -1e9;
-  const VV = 5; // bump after re-cutting voice/ (Safari caches the clips)
+  const VV = 6; // bump after re-cutting voice/ (Safari caches the clips)
   const vRaw = {}, vBuf = {}, vLast = {}; let vSrc = null, vFx = {};
-  fetch('voice/voice.json?v=' + VV).then(r => r.json()).then(m => { vFx = m._fx || {}; delete m._fx; for (const k in m) vRaw[k] = m[k].map(x => fetch('voice/' + x.f + '?v=' + VV).then(r => r.arrayBuffer()).catch(() => null)); }).catch(() => {});
+  fetch('voice/voice.json?v=' + VV).then(r => r.json()).then(m => { vFx = m._fx || {}; delete m._fx; for (const k in m) vRaw[k] = m[k].map(x => fetch('voice/' + x.f + '?v=' + VV).then(r => r.arrayBuffer()).catch(() => null)); if (ctx) Voice.warm(); }).catch(() => {}); // warm here too: the first touch may come before the list has loaded, and decoding on demand lagged lines by up to a second on iPhone
   async function vGet(k, i) { // decoded lazily: decodeAudioData needs the context, which exists only after the first touch
     const key = k + i; if (vBuf[key] !== undefined) return vBuf[key];
     vBuf[key] = null; const ab = await vRaw[k][i]; if (!ab || !ctx) { delete vBuf[key]; return null; }
@@ -257,8 +257,9 @@
     async play(kind, vol = 1, boost = 1) { // boost: the game's own reason to be likelier (a long flight before a landing, a sudden surge of speed)
       if (!ok() || !vRaw[kind] || !vRaw[kind].length) return;
       if (!V_ALL) { const now = performance.now() / 1000; if (now - vT < V_GAP || Math.random() >= Math.min(V_MAX, (V_CHANCE[kind] ?? 0.2) * boost * (1 + 1.5 * clamp(((Voice.speed || 0) - 2000) / 2500, 0, 1)))) return; vT = now; }
-      const n = vRaw[kind].length; let i = Math.floor(Math.random() * n); if (n > 1 && i === vLast[kind]) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n; vLast[kind] = i;
-      const b = await vGet(kind, i); if (!b) return;
+      const n = vRaw[kind].length, ready = []; for (let j = 0; j < n; j++) if (vBuf[kind + j] && j !== vLast[kind]) ready.push(j); // only takes already decoded, so a line plays the moment its event happens
+      if (!ready.length) { Voice.warm(); if (n === 1 && vBuf[kind + 0]) ready.push(0); else return; }
+      const i = ready[Math.floor(Math.random() * ready.length)]; vLast[kind] = i; const b = vBuf[kind + i];
       if (vSrc) { try { vSrc.stop(); } catch (e) {} }
       // A small squeaky snail, per category from voice.json _fx (set with the sliders in tools/voice-editor.html): pitch up in semitones (also faster), a random spread around it, high-pass (thin), low-pass (soft), volume in dB. Defaults: +4.5 st, spread 1.5 st, 320 Hz, 7 kHz, -11 dB. Clips keep their recorded level, outlier takes pulled toward their category median (at most 6 dB) when cut.
       const f = Object.assign({ pitch: 4.5, vary: 1.5, vol: -11, hp: 320, lp: 7000 }, vFx[kind]);
@@ -266,7 +267,7 @@
       s.buffer = b; s.playbackRate.value = Math.pow(2, (f.pitch + (Math.random() - 0.5) * f.vary) / 12); hp.type = 'highpass'; hp.frequency.value = f.hp; hp.Q.value = 0.6; lp.type = 'lowpass'; lp.frequency.value = Math.min(f.lp, 20000); lp.Q.value = 0.5; g.gain.value = Math.pow(10, f.vol / 20) * vol;
       s.connect(hp); hp.connect(lp); lp.connect(g); g.connect(sfxBus); s.start(); vSrc = s; s.onended = () => { if (vSrc === s) vSrc = null; };
     },
-    warm() { if (!ctx) return; for (const k in vRaw) vRaw[k].forEach((_, i) => vGet(k, i)); }, // decode everything once audio is unlocked
+    warm() { if (!ctx) return; for (const k in vRaw) vRaw[k].forEach((_, i) => vGet(k, i)); }, // decode everything once (vGet caches; safe to call again) // decode everything once audio is unlocked
   };
 })();
 
