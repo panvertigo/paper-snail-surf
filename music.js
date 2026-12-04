@@ -228,6 +228,7 @@
   function tone(f0, f1, t, dur, peak, type = 'sine') { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur); env(g, t, 0.005, peak, dur); o.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + dur + 0.05); }
   function noise(t, dur, peak, f0, f1, q = 0.7) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuf(); f.type = 'lowpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); env(g, t, 0.004, peak, dur); s.connect(f); f.connect(g); g.connect(sfxBus); s.start(t); s.stop(t + dur + 0.05); }
   const ok = () => ctx && ctx.state === 'running' && sfxVol > 0;
+  let mo = null; // the motion sound graph (Sfx.motion), built on first use
   const q = res => { const t = Music.nextBeat(res); return t ? Math.max(t, ctx.currentTime) : ctx.currentTime; };
   globalThis.Sfx = {
     landing(s) { if (!ok()) return; const t = at(), k = clamp(s, 0.1, 1); tone(120, 48, t, 0.16, 0.55 * k); noise(t, 0.12, 0.25 * k, 900, 120); },
@@ -236,6 +237,29 @@
     boost() { if (!ok()) return; const t = at(); tone(70, 520, t, 1.8, 0.2, 'sawtooth'); noise(t, 3.2, 0.14, 300, 3500, 1.2); },
     portal() { if (!ok()) return; const t = at(); tone(180, 1800, t, 0.6, 0.18, 'sine'); tone(270, 2700, t + 0.05, 0.6, 0.1, 'triangle'); noise(t, 0.7, 0.12, 400, 5000, 1.5); },
     checkpoint() { if (!ok()) return; const t = q(0.5); [523, 659, 784].forEach((f, i) => tone(f, f, t + i * 0.11, 0.4, 0.2, 'triangle')); },
+    // Motion sound (Jeffry 2026-12-04), called every frame by the game: speed wind (soft low-passed noise that opens and swells with speed, airier and quieter in flight)
+    // and paper hiss (a thin high band, only while touching a ramp, cut the moment you launch, so flight is quiet). Two loops of the same noise at different rates, so they do not correlate.
+    motion(v, touch) {
+      if (!ctx) return; const on = ok() && v > 0;
+      if (!mo) { if (!on) return; const src = r => { const s = ctx.createBufferSource(); s.buffer = noiseBuf(); s.loop = true; s.playbackRate.value = r; s.start(); return s; };
+        const wl = ctx.createBiquadFilter(), wg = ctx.createGain(), hh = ctx.createBiquadFilter(), hb = ctx.createBiquadFilter(), hg = ctx.createGain();
+        wl.type = 'lowpass'; wl.Q.value = 0.8; wg.gain.value = 0; hh.type = 'highpass'; hh.frequency.value = 1800; hb.type = 'bandpass'; hb.frequency.value = 4200; hb.Q.value = 0.7; hg.gain.value = 0;
+        src(1).connect(wl); wl.connect(wg); wg.connect(sfxBus); src(1.37).connect(hh); hh.connect(hb); hb.connect(hg); hg.connect(sfxBus); mo = { wl, wg, hg, t: Math.random() * 100 }; }
+      const t = ctx.currentTime, k = on ? clamp((v - 600) / 4400, 0, 1) : 0; mo.t += 0.016;
+      const gust = 0.82 + 0.12 * Math.sin(mo.t * 0.71) + 0.08 * Math.sin(mo.t * 1.93 + 1.3); // slow uneven swell, never a steady drone
+      mo.wg.gain.setTargetAtTime(0.11 * Math.pow(k, 1.5) * gust * (touch ? 1 : 0.6), t, 0.12);
+      mo.wl.frequency.setTargetAtTime((260 + 1900 * k) * (touch ? 1 : 0.7), t, 0.15);
+      mo.hg.gain.setTargetAtTime(touch && on ? 0.035 * Math.pow(clamp((v - 300) / 4000, 0, 1), 0.8) * (0.85 + 0.3 * Math.random()) : 0, t, touch ? 0.03 : 0.015);
+    },
+    // A whoosh as you fly close past something (a gate, a frame, another snail). k: 0 far to 1 grazing, pan: -1 left to 1 right, lead: seconds until the closest point (the swell peaks there).
+    passby(k, pan, lead = 0.15) {
+      if (!ok()) return; const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null, top = t + Math.max(0.06, lead), end = top + 0.32;
+      s.buffer = noiseBuf(); s.loop = true; s.playbackRate.value = 0.85 + Math.random() * 0.3; f.type = 'bandpass'; f.Q.value = 1.1;
+      f.frequency.setValueAtTime(600, t); f.frequency.exponentialRampToValueAtTime(2400 + 1400 * k, top); f.frequency.exponentialRampToValueAtTime(450, end);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.04 + 0.14 * k, top); g.gain.exponentialRampToValueAtTime(0.0001, end);
+      s.connect(f); f.connect(g); if (p) { p.pan.setValueAtTime(clamp(pan * 0.4, -1, 1), t); p.pan.linearRampToValueAtTime(clamp(pan, -1, 1), end); g.connect(p); p.connect(sfxBus); } else g.connect(sfxBus);
+      s.start(t); s.stop(end + 0.05);
+    },
     splat() { if (!ok()) return; const t = at(); noise(t, 0.3, 0.4, 1200, 90); tone(150, 55, t, 0.25, 0.4); },
     finish() { if (!ok()) return; const t = q(0.5); [523, 659, 784, 1047].forEach((f, i) => tone(f, f, t + i * 0.12, 0.7, 0.22, 'triangle')); },
   };

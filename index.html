@@ -85,7 +85,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #258 2026-12-04 17:21</div>
+<div id="build">build #259 2026-12-04 17:24</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -123,7 +123,7 @@ canvas{display:block;touch-action:none}
 <div id="msg"></div>
 <div id="flash"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="music.js?v=88"></script>
+<script src="music.js?v=89"></script>
 <script src="racers.js"></script>
 <script src="courses.js?v=4"></script>
 <script src="solver.js?v=2"></script>
@@ -2975,6 +2975,26 @@ function voiceTick(vs0, vc0) { // after each physics tick: a gate (or wall) knoc
   if (vc0 !== !!contactN || squash > 0.02) { VO.calm = 15; return; } if (VO.calm > 0) { VO.calm--; return; }
   const vs1 = vel.x * vel.x + vel.y * vel.y + vel.z * vel.z; if (vs0 > 250000 && Math.sqrt(vs0) - Math.sqrt(vs1) > 250 && simTick - VO.knockT > 30) { VO.knockT = simTick; Voice.play('gate'); }
 }
+// Motion sound and pass-bys (Jeffry 2026-12-04). Wind and ramp hiss follow speed and contact every frame (Sfx.motion). A pass-by is predicted, not detected after the
+// fact: for each gate, frame and visible snail, the time and distance of the closest approach on the current relative velocity; when that is 0 to 0.25 s ahead and
+// close enough, the whoosh starts so its swell peaks at the pass. Each thing whooshes once per pass (1.5 s), and at most one whoosh every 0.2 s.
+const PB = { t: 0, last: new Map() }, _pbR = new THREE.Vector3();
+document.addEventListener('visibilitychange', () => { if (document.hidden) Sfx.motion(0, false); }); // frames stop when hidden: fade the wind out instead of leaving it blowing
+function sfxFrame(dt) {
+  const run = state === 'run', sp = Math.hypot(vel.x, vel.z); Sfx.motion(run ? Math.hypot(vel.x, vel.y, vel.z) : 0, run && !!contactN);
+  if (!run || sp < 1500) return; PB.t += dt; const now = PB.t; _pbR.setFromMatrixColumn(camera.matrixWorld, 0);
+  const test = (key, x, y, z, ovx, ovy, ovz, reach) => {
+    const rx = x - pos.x, ry = y - pos.y, rz = z - pos.z, vx = vel.x - ovx, vy = vel.y - ovy, vz = vel.z - ovz, vv = vx * vx + vy * vy + vz * vz; if (vv < 800 * 800) return;
+    const tc = (rx * vx + ry * vy + rz * vz) / vv; if (tc < 0 || tc > 0.25) return;
+    const cx = rx - vx * tc, cy = ry - vy * tc, cz = rz - vz * tc, d = Math.sqrt(cx * cx + cy * cy + cz * cz); if (d > reach) return;
+    if (now - (PB.last.get(key) ?? -9) < 1.5 || now - (PB.last.get('any') ?? -9) < 0.2) return; PB.last.set(key, now); PB.last.set('any', now);
+    const pan = (cx * _pbR.x + cy * _pbR.y + cz * _pbR.z) / Math.max(d, 1); Sfx.passby(1 - d / reach, pan, tc);
+  };
+  gates.forEach((g, i) => test(g, g.x, g.y, g.z, 0, 0, 0, Math.max(1800, g.R * 1.6 + 600)));
+  walls.forEach(w => test(w, w.x, w.y, w.z, 0, 0, 0, Math.max(1800, Math.max(w.hx, w.hy) * 1.4 + 600)));
+  for (const o of npcs.racers) { if (!o.g.visible) continue; const p = o.g.position, pv = o._pv || (o._pv = p.clone()); const k = 1 / Math.max(dt, 1e-3);
+    test(o, p.x, p.y, p.z, (p.x - pv.x) * k, (p.y - pv.y) * k, (p.z - pv.z) * k, 1400); pv.copy(p); }
+}
 function voiceFrame(dt) {
   if (VO.st !== state) { if (state === 'run' && VO.st === 'ready' && !loopFly) { Voice.play('start'); VO.touched = false; VO.air = 0; VO.airSaid = true; VO.fast = false; VO.fly = 0; VO.lo = 0; VO.surgeT = -9; } VO.st = state; }
   if (state !== 'run') return;
@@ -2996,7 +3016,7 @@ function frame(now) {
     acc += dt * gameSpeed; // sim runs faster than real time; timer and bests stay in sim seconds
     while (acc >= P.dt && state === 'run') { prevPos.copy(pos); if (loopFly) guardRail(); else Board.tick(); const vs0 = vel.x * vel.x + vel.y * vel.y + vel.z * vel.z, vc0 = !!contactN; step(); voiceTick(vs0, vc0); if (state === 'run' && loopFly) { if (contactN) setLoop(false); } else if (state === 'run') { tRun += P.dt; if (!flyStart) sectTick(); if (++ghostTick % 10 === 0) { const c = contactN || [0, 1, 0]; ghostRec.push(Math.round(pos.x), Math.round(pos.y), Math.round(pos.z), Math.round(c[0] * 100), Math.round(c[1] * 100), Math.round(c[2] * 100)); } } acc -= P.dt; }
   } else { acc = 0; Board.watchFrame(dt); prevPos.copy(pos); }
-  voiceFrame(dt);
+  voiceFrame(dt); if (!PB.off) try { sfxFrame(dt); } catch (e) { PB.off = true; console.warn('sfxFrame off', e); } // a sound bug must never stop the game loop
   if (musicArm && state === 'run') { let go = !!contactN; if (!go && vel.y < -200) { const sb = surfaceBelow(pos); go = !!sb && sb.t / -vel.y < 0.17; } if (go) { musicArm = false; Music.at(0); } } // the song starts just before the snail lands (the engine adds about 0.1 s and the track's first note is 70 ms in), so the first note lands with the snail
   rp.lerpVectors(prevPos, pos, state === 'run' ? acc / P.dt : 1);
   const speed = Math.hypot(vel.x, vel.z);
