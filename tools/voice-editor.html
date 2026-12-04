@@ -42,14 +42,19 @@ canvas{display:block;cursor:crosshair}
 </header>
 <div class="help">
   <b>Click a take</b> (yellow) to play it with that category's effects; only one sound plays at a time. <b>Drag on empty space</b> to add a take, <b>drag an edge</b> to trim, <b>Delete</b> removes the selected take, <b>Space</b> replays, <b>Shift+click</b> plays from that point.
-  Sliders replay the selected take as you let go. Everything autosaves in this browser. <b>Export JSON</b> downloads voice-edit.json (all takes and all sliders): put it in <code>voice/raw/</code> and tell Claude.
+  Sliders replay the selected take as you let go. Every take plays levelled to the same loudness, as in the game. Everything autosaves in this browser. <b>Export JSON</b> downloads voice-edit.json (all takes and all sliders): put it in <code>voice/raw/</code> and tell Claude.
 </div>
 <div id="cats"></div>
 <script>
 // The 8 recordings (voice/raw/wav, gitignored WAV copies of the iPhone takes) and their game category. Open through tools/voice-editor.cmd (a local server: browsers cannot fetch files from file://).
 const SRC = [['Run-start', 'start'], ['Landing_on_a_ramp_2', 'land'], ['Bing_jump-long_air', 'air'], ['Hitting_a_gate', 'gate'], ['Rocket_boost', 'rocket'], ['High_speed', 'speed'], ['Falling', 'fall'], ['Finish', 'finish']];
 const LABEL = { start: 'Run start', land: 'Landing', air: 'Long air', gate: 'Gate', rocket: 'Rocket', speed: 'High speed', fall: 'Falling', finish: 'Finish' };
-const FX0 = { pitch: 4.5, vary: 1.5, vol: -11, hp: 320, lp: 7000 }; // what the game used before this editor (music.js Voice)
+const FX0 = { pitch: 4.5, vary: 1.5, vol: -16, hp: 320, lp: 7000 }; // defaults (music.js Voice). Takes play levelled like the game's clips (normGain), so Volume means the same here and in the game
+function normGain(c, a, b) { // same as tools/voice-cut.py: 90th percentile of 10 ms RMS brought to -16 dB, peaks kept under 0.89
+  const sr = c.buf.sampleRate, x = c.x.subarray(Math.floor(a * sr), Math.floor(b * sr)), hop = 441 * sr / 44100 | 0, e = []; let pk = 1e-6;
+  for (let i = 0; i + hop <= x.length; i += hop) { let q = 0; for (let j = i; j < i + hop; j++) { q += x[j] * x[j]; const v = Math.abs(x[j]); if (v > pk) pk = v; } e.push(Math.sqrt(q / hop)); }
+  e.sort((p, q) => p - q); const rms = e.length ? e[Math.floor(e.length * 0.9)] : 1e-6; return Math.min(Math.pow(10, -16 / 20) / Math.max(rms, 1e-6), 0.89 / pk);
+}
 const SL = [['pitch', 'Pitch', 0, 12, 0.1, v => '+' + v.toFixed(1) + ' st'], ['vary', 'Random pitch', 0, 4, 0.1, v => '±' + (v / 2).toFixed(2) + ' st'], ['vol', 'Volume', -30, 0, 0.5, v => v.toFixed(1) + ' dB'],
   ['hp', 'Thin (high-pass)', 20, 1200, 10, v => v + ' Hz'], ['lp', 'Soft (low-pass)', 1500, 16000, 100, v => v >= 16000 ? 'off' : (v / 1000).toFixed(1) + ' kHz']];
 const AC = new (window.AudioContext || window.webkitAudioContext)();
@@ -73,7 +78,7 @@ async function start() {
     const c = { name, kind, regs: [], sel: -1, fx: Object.assign({}, FX0, man._fx && man._fx[kind]) }; cats[i] = c;
     try { c.buf = await AC.decodeAudioData(await (await fetch('../voice/raw/wav/' + name + '.wav')).arrayBuffer()); } catch (e) { bad++; return; }
     c.x = mono(c.buf);
-    const saved = store.get('vc:' + name), sfx = store.get('vfx:' + kind);
+    const saved = store.get('vc:' + name), sfx = store.get('vfx2:' + kind);
     if (saved) c.regs = JSON.parse(saved);
     else if (man[kind]) c.regs = man[kind].filter(t => t.src.startsWith(name + ' ')).map(t => { const [a, b] = t.src.slice(name.length + 1).split('-').map(Number), pad = t.len > b - a + 0.1; return pad ? [Math.max(0, a - 0.06), Math.min(c.buf.duration, b + 0.15)] : [a, b]; }); // the takes in the game now
     else c.regs = detect(c);
@@ -91,13 +96,13 @@ function card(c) {
     const w = document.createElement('label'); w.className = 'sl'; const sp = document.createElement('span'), inp = document.createElement('input');
     inp.type = 'range'; inp.min = lo; inp.max = hi; inp.step = st; inp.value = c.fx[k];
     const show = () => { sp.innerHTML = lab + ' <b>' + fmt(+inp.value) + '</b>'; }; show();
-    inp.oninput = () => { c.fx[k] = +inp.value; show(); store.set('vfx:' + c.kind, JSON.stringify(c.fx)); };
+    inp.oninput = () => { c.fx[k] = +inp.value; show(); store.set('vfx2:' + c.kind, JSON.stringify(c.fx)); };
     inp.onchange = () => { active = c; const r = c.regs[c.sel] || c.regs[0]; if (r) { c.sel = c.regs.indexOf(r); draw(c); play(c, r[0], r[1]); } };
     inp.ondblclick = () => { inp.value = FX0[k]; inp.oninput(); };
     w.append(sp, inp); top.appendChild(w);
   }
   const sp = document.createElement('span'); sp.className = 'sp'; top.appendChild(sp);
-  const all = document.createElement('button'); all.textContent = 'Use these sliders for all'; all.onclick = () => { for (const o of cats) if (o !== c && o.buf) { o.fx = Object.assign({}, c.fx); store.set('vfx:' + o.kind, JSON.stringify(o.fx)); o.el.querySelectorAll('input[type=range]').forEach((inp, i) => { inp.value = o.fx[SL[i][0]]; inp.dispatchEvent(new Event('input')); }); } };
+  const all = document.createElement('button'); all.textContent = 'Use these sliders for all'; all.onclick = () => { for (const o of cats) if (o !== c && o.buf) { o.fx = Object.assign({}, c.fx); store.set('vfx2:' + o.kind, JSON.stringify(o.fx)); o.el.querySelectorAll('input[type=range]').forEach((inp, i) => { inp.value = o.fx[SL[i][0]]; inp.dispatchEvent(new Event('input')); }); } };
   const re = document.createElement('button'); re.textContent = 'Re-detect'; re.onclick = () => { c.regs = detect(c); c.sel = -1; changed(c); };
   top.append(all, re);
   const sc = document.createElement('div'); sc.className = 'scroll'; c.cv = document.createElement('canvas'); sc.appendChild(c.cv); el.appendChild(sc);
@@ -121,7 +126,7 @@ function play(c, a, b) { // the game's voice chain (music.js Voice): pitch up (a
   stop(); AC.resume();
   const f = c.fx, rate = fxOn ? Math.pow(2, (f.pitch + (Math.random() - 0.5) * f.vary) / 12) : 1, src = AC.createBufferSource(); src.buffer = c.buf; src.playbackRate.value = rate;
   let node = src;
-  if (fxOn) { const hp = AC.createBiquadFilter(), lp = AC.createBiquadFilter(), g = AC.createGain(); hp.type = 'highpass'; hp.frequency.value = f.hp; hp.Q.value = 0.6; lp.type = 'lowpass'; lp.frequency.value = Math.min(f.lp, 20000); lp.Q.value = 0.5; g.gain.value = Math.pow(10, f.vol / 20); src.connect(hp); hp.connect(lp); lp.connect(g); node = g; }
+  if (fxOn) { const hp = AC.createBiquadFilter(), lp = AC.createBiquadFilter(), g = AC.createGain(); hp.type = 'highpass'; hp.frequency.value = f.hp; hp.Q.value = 0.6; lp.type = 'lowpass'; lp.frequency.value = Math.min(f.lp, 20000); lp.Q.value = 0.5; g.gain.value = Math.pow(10, f.vol / 20) * normGain(c, a, b); src.connect(hp); hp.connect(lp); lp.connect(g); node = g; }
   node.connect(AC.destination); src.start(0, a, b - a);
   playing = { src, t0: AC.currentTime, a, b, c, rate }; src.onended = () => { if (playing && playing.src === src) { playing = null; draw(c); } };
   (function anim() { if (!playing || playing.src !== src) return; draw(c); requestAnimationFrame(anim); })();
@@ -153,7 +158,7 @@ function exportJSON() { // cuts: same shape voice-cut.py reads (manual = keep ev
 }
 async function importJSON(file) {
   const o = JSON.parse(await file.text()), cuts = o.cuts || o; // also takes the old voice-cuts.json
-  for (const c of cats) { if (!c.buf) continue; if (cuts[c.name]) { c.regs = cuts[c.name].segs.map(s => [s[0], s[1]]); c.sel = -1; changed(c); } if (o.fx && o.fx[c.kind]) { c.fx = Object.assign({}, FX0, o.fx[c.kind]); store.set('vfx:' + c.kind, JSON.stringify(c.fx)); c.el.querySelectorAll('input[type=range]').forEach((inp, i) => { inp.value = c.fx[SL[i][0]]; inp.dispatchEvent(new Event('input')); }); } }
+  for (const c of cats) { if (!c.buf) continue; if (cuts[c.name]) { c.regs = cuts[c.name].segs.map(s => [s[0], s[1]]); c.sel = -1; changed(c); } if (o.fx && o.fx[c.kind]) { c.fx = Object.assign({}, FX0, o.fx[c.kind]); store.set('vfx2:' + c.kind, JSON.stringify(c.fx)); c.el.querySelectorAll('input[type=range]').forEach((inp, i) => { inp.value = c.fx[SL[i][0]]; inp.dispatchEvent(new Event('input')); }); } }
 }
 $('pickj').onchange = e => { if (e.target.files[0]) importJSON(e.target.files[0]); };
 $('save').onclick = exportJSON;

@@ -68,29 +68,39 @@
     ready = true;
   }
   // ---------- full songs (2026-12-03, Jeffry: "play all songs straight through, no cuts") ----------
-  // The level's song plays as the original file, start to end, streamed by one <audio> element routed through the music volume. Restarts, splats and finishes never stop or cut it;
-  // when it ends the next song in this list starts. Files are the untouched originals (320k MP3; Inevitable Worm encoded from its WAV at 320k), no EQ.
-  // dB: gain that brings each song to -10 LUFS integrated (measured with ffmpeg loudnorm). All are cuts, never boosts, so nothing can clip.
-  // start (s): where the level's song begins (Jeffry 2026-12-04): Transit on the windmill's track piano (194.5, first clean note after the riser tail, tools/cut-windmill.py), Grand descent on Chicago's first sustained piano (7.37, the bar 5 downbeat, docs/music-notes.md).
-  const FULL = { windmill: ['full/windmill.mp3', -2.77, 194.5], stairwell: ['full/stairwell.mp3', -4.83, 0], countryroads: ['full/countryroads.mp3', -1.60, 0], salt: ['full/salt.mp3', -1.67, 0], chicago: ['full/chicago.mp3', -1.00, 7.37] };
-  let fEl = null, fSrc = null, fGain = null, fName = null, fWant = false, fWasPlaying = false;
+  // The level's song plays straight through as one Web Audio buffer, started (sample-accurate) when the snail lands on the first ramp. A new run stops it; a splat and the finish do not. At its end it starts again (the song stays with its level).
+  // 2026-12-04: no <audio> streaming any more: seeking an MP3 in it is not sample-accurate on iPhone (Chicago began mid-note), its start lags unpredictably, and Transit did not play at all. The partway starts are baked into the files instead (tools/cut-full.py:
+  // windmill from 194.5 s, the first clean piano note of the track; chicago from 7.371 s, bar 5, the first sustained piano note; both with a 3 ms fade-in). The other three are the untouched originals.
+  // [file, dB to reach -10 LUFS (cuts only, nothing can clip), offset into the file (the encoder padding of the cut files)]
+  const FULL = { windmill: ['full/windmill.mp3', -2.0, 0.0251], stairwell: ['full/stairwell.mp3', -4.83, 0], countryroads: ['full/countryroads.mp3', -1.60, 0], salt: ['full/salt.mp3', -1.67, 0], chicago: ['full/chicago.mp3', -0.9, 0.0251] };
+  const FULL_LEAD = 0.15; // the game calls at() about 0.17 s before the landing: start this much later so the first note lands with the snail
+  let fName = null, fAB = null, fBuf = null, fSrc = null, fGain = null, fWant = false, fDecoding = null;
   function fullSet(name) {
-    fName = name; const [file, db, st] = FULL[name];
-    if (!fEl) { fEl = new Audio(); fEl.preload = 'auto'; fEl.setAttribute('playsinline', ''); fEl.onended = () => { fEl.currentTime = fEl.startAt; fullPlay(); }; } // the song stays with its level: at the end it starts again from the level's start point
-    fEl.startAt = st; fEl.src = 'music/' + file + '?v=1' + (st ? '#t=' + st : ''); fEl.dbGain = db; if (fGain) fGain.gain.value = Math.pow(10, db / 20);
-    if (st) fEl.addEventListener('loadedmetadata', () => { if (fEl.currentTime < st - 0.5) fEl.currentTime = st; }, { once: true }); // in case the browser ignores the #t= fragment
+    if (fName === name) return; fullStop(); fName = name; fBuf = null; fAB = null; fDecoding = null;
+    fAB = fetch('music/' + FULL[name][0] + '?v=2').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(e => { lastErr = 'full: ' + e.message; return null; });
+    if (ctx) fullDecode();
   }
-  function fullWire() { if (fSrc || !fEl || !ensureCtx()) return; fSrc = ctx.createMediaElementSource(fEl); fGain = ctx.createGain(); fGain.gain.value = Math.pow(10, fEl.dbGain / 20); fSrc.connect(fGain); fGain.connect(master); }
-  function fullPlay() { fWant = true; fullWire(); if (fEl && fEl.paused) { const p = fEl.play(); if (p && p.catch) p.catch(e => { lastErr = 'full: ' + e.message; }); } }
-  function fullStop() { fWant = false; if (!fEl) return; fEl.pause(); try { fEl.currentTime = fEl.startAt || 0; } catch (e) {} }
-  function fullPrime() { // iPhone: an <audio> element may only start later (outside a touch) if it was played once inside one
-    if (!fEl || fEl.primed) return; fEl.primed = true; fullWire(); if (!fEl.paused) return; fEl.muted = true;
-    const p = fEl.play(); if (p && p.then) p.then(() => { if (!fWant) { fEl.pause(); fEl.currentTime = fEl.startAt || 0; } fEl.muted = false; }).catch(() => { fEl.muted = false; fEl.primed = false; });
+  function fullDecode() { // decodeAudioData needs the context, which exists only after the first touch
+    if (fDecoding || !fName || !ensureCtx()) return fDecoding; const name = fName;
+    fDecoding = fAB.then(ab => ab && new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej))).then(b => { if (fName === name) fBuf = b; return b; }).catch(e => { lastErr = 'full decode: ' + (e && e.message); return null; });
+    return fDecoding;
   }
-  document.addEventListener('visibilitychange', () => { if (!fEl) return; if (document.hidden) { fWasPlaying = !fEl.paused; fEl.pause(); } else if (fWasPlaying) fullPlay(); });
+  function fullStart(t) {
+    if (!fGain) { fGain = ctx.createGain(); fGain.connect(master); } fGain.gain.value = Math.pow(10, FULL[fName][1] / 20);
+    const s = ctx.createBufferSource(); s.buffer = fBuf; s.connect(fGain); s.start(t, FULL[fName][2]); fSrc = s;
+    s.onended = () => { if (fSrc === s) { fSrc = null; if (fWant) fullStart(ctx.currentTime + 0.05); } };
+  }
+  function fullPlay() {
+    if (!fName || !ensureCtx()) return; if (fSrc) return; fWant = true;
+    if (fBuf) { fullStart(ctx.currentTime + FULL_LEAD); return; }
+    const t0 = ctx.currentTime, name = fName; fullDecode().then(b => { if (b && fWant && !fSrc && fName === name) fullStart(Math.max(ctx.currentTime + 0.02, t0 + FULL_LEAD)); }); // not decoded yet (first run right after loading): start as soon as it is
+  }
+  function fullStop() { fWant = false; if (fSrc) { const s = fSrc; fSrc = null; try { s.stop(); } catch (e) {} } }
+  function fullPrime() { fullDecode(); }
   function load(name) {
     if (!AC) return Promise.resolve(false);
     if (FULL[name]) { cfg = { full: true }; fullSet(name); ready = true; return Promise.resolve(true); }
+    fullStop();
     if (loading) return loading;
     loading = (async () => {
       let fb = null;
@@ -206,9 +216,8 @@
     setSfxVolume(v) { sfxVol = v; if (sfxBus) sfxBus.gain.setTargetAtTime(v, ctx.currentTime, 0.05); },
     stop(fade = 0.6) { if (cfg && cfg.full) { fullStop(); return; } /* a new run stops the song and rewinds it; it starts again when the snail first touches the ramp (Music.at from the game) */ ending = false; wanted = null; pending = null; if (!ctx) return; const t = ctx.currentTime + fade; for (const g of groups) fadeStop(g, t); cur = null; },
     get debug() { return ctx && cur ? { now: ctx.currentTime, origin: cur.origin, id: cur.id, bar: cfg.bar, pending: pending && pending.id, groups: groups.length } : null; },
-    get status() { return 'ctx:' + (ctx ? ctx.state : 'none') + ' cfg:' + (cfg ? 'y' : 'n') + ' ready:' + (ready ? 'y' : 'n') + ' sec:' + (cfg && cfg.full ? 'full ' + fName + (fEl ? ' ' + fEl.currentTime.toFixed(1) + 's' + (fEl.paused ? ' paused' : '') : '') : cur ? cur.id : '-') + (lastErr ? ' err:' + lastErr : ''); },
-    get fullEl() { return fEl; }, // debugging: the <audio> element of a full song
-    get playing() { return cfg && cfg.full ? !!fEl && !fEl.paused : !!cur; }, get section() { return cur && cur.id; }, get ready() { return ready; },
+    get status() { return 'ctx:' + (ctx ? ctx.state : 'none') + ' cfg:' + (cfg ? 'y' : 'n') + ' ready:' + (ready ? 'y' : 'n') + ' sec:' + (cfg && cfg.full ? 'full ' + fName + (fBuf ? ' decoded' : ' loading') + (fSrc ? ' playing' : '') : cur ? cur.id : '-') + (lastErr ? ' err:' + lastErr : ''); },
+    get playing() { return cfg && cfg.full ? !!fSrc : !!cur; }, get section() { return cur && cur.id; }, get ready() { return ready; },
     nextBeat(res = 0.5) { if (!cur || !ctx) return 0; const u = cfg.beat * res, now = ctx.currentTime + 0.01; return cur.origin + Math.ceil((now - cur.origin) / u) * u; },
   };
 
@@ -233,8 +242,10 @@
 
   // ---------- snail voice (recorded takes, voice/*.m4a listed in voice/voice.json) ----------
   // play(kind) picks a random take of that kind (never the same one twice in a row) and cuts off the line still playing, so lines never pile up.
-  // TESTING: every event plays. For release add a cooldown (about 3 s) and a chance per event.
-  const VV = 3; // bump after re-cutting voice/ (Safari caches the clips)
+  // Not every event speaks (Jeffry 2026-12-04: keep it fresh): a chance per kind, rarer for events that happen all the time, plus a 4 s quiet gap after any line. ?voice=all in the URL makes every event speak (testing).
+  const V_CHANCE = { land: 0.10, gate: 0.12, air: 0.20, speed: 0.20, rocket: 0.25, start: 0.20, fall: 0.25, finish: 0.50 }, V_GAP = 4, V_ALL = /[?&]voice=all/.test(location.search);
+  let vT = -1e9;
+  const VV = 4; // bump after re-cutting voice/ (Safari caches the clips)
   const vRaw = {}, vBuf = {}, vLast = {}; let vSrc = null, vFx = {};
   fetch('voice/voice.json?v=' + VV).then(r => r.json()).then(m => { vFx = m._fx || {}; delete m._fx; for (const k in m) vRaw[k] = m[k].map(x => fetch('voice/' + x.f + '?v=' + VV).then(r => r.arrayBuffer()).catch(() => null)); }).catch(() => {});
   async function vGet(k, i) { // decoded lazily: decodeAudioData needs the context, which exists only after the first touch
@@ -245,11 +256,12 @@
   globalThis.Voice = {
     async play(kind, vol = 1) {
       if (!ok() || !vRaw[kind] || !vRaw[kind].length) return;
+      if (!V_ALL) { const now = performance.now() / 1000; if (now - vT < V_GAP || Math.random() >= (V_CHANCE[kind] ?? 0.2)) return; vT = now; }
       const n = vRaw[kind].length; let i = Math.floor(Math.random() * n); if (n > 1 && i === vLast[kind]) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n; vLast[kind] = i;
       const b = await vGet(kind, i); if (!b) return;
       if (vSrc) { try { vSrc.stop(); } catch (e) {} }
-      // A small squeaky snail, per category from voice.json _fx (set with the sliders in tools/voice-editor.html): pitch up in semitones (also faster), a random spread around it, high-pass (thin), low-pass (soft), volume in dB. Defaults: +4.5 st, spread 1.5 st, 320 Hz, 7 kHz, -11 dB.
-      const f = Object.assign({ pitch: 4.5, vary: 1.5, vol: -11, hp: 320, lp: 7000 }, vFx[kind]);
+      // A small squeaky snail, per category from voice.json _fx (set with the sliders in tools/voice-editor.html): pitch up in semitones (also faster), a random spread around it, high-pass (thin), low-pass (soft), volume in dB. Defaults: +4.5 st, spread 1.5 st, 320 Hz, 7 kHz, -16 dB. Every clip is levelled to the same loudness when cut.
+      const f = Object.assign({ pitch: 4.5, vary: 1.5, vol: -16, hp: 320, lp: 7000 }, vFx[kind]);
       const s = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
       s.buffer = b; s.playbackRate.value = Math.pow(2, (f.pitch + (Math.random() - 0.5) * f.vary) / 12); hp.type = 'highpass'; hp.frequency.value = f.hp; hp.Q.value = 0.6; lp.type = 'lowpass'; lp.frequency.value = Math.min(f.lp, 20000); lp.Q.value = 0.5; g.gain.value = Math.pow(10, f.vol / 20) * vol;
       s.connect(hp); hp.connect(lp); lp.connect(g); g.connect(sfxBus); s.start(); vSrc = s; s.onended = () => { if (vSrc === s) vSrc = null; };

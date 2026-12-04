@@ -24,7 +24,7 @@ for name, d in segs.items():
         x = np.frombuffer(raw, np.float32).copy()
         fi, fo = int(0.01 * SR), int(0.06 * SR); x[:fi] *= np.linspace(0, 1, fi); x[-fo:] *= np.linspace(1, 0, fo)
         hop = 441; nn = len(x) // hop; e = np.sqrt(np.mean(x[:nn*hop].reshape(nn, hop) ** 2, axis=1)); rms = np.percentile(e, 90)
-        g = min(1.0 if d.get('manual') else 10 ** (-16 / 20) / max(rms, 1e-6), 0.89 / max(np.abs(x).max(), 1e-6));  # manual (voice-editor): keep the recording's own level, which is what the editor's volume sliders were set against; only stop clipping x = np.clip(x * g, -1, 1).astype(np.float32)
+        g = min(10 ** (-16 / 20) / max(rms, 1e-6), 0.89 / max(np.abs(x).max(), 1e-6));  # every take to the same loudness (90th-percentile 10 ms RMS at -16 dB; tools/voice-editor.html previews the same gain) x = np.clip(x * g, -1, 1).astype(np.float32)
         subprocess.run([FF, '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'aac', '-b:a', '80k', out], input=x.tobytes(), check=True)
         man[k].append({'f': os.path.basename(out), 'src': '%s %.2f-%.2f' % (name, a, b), 'len': round(t1 - t0, 2)})
 if FX: man['_fx'] = FX
