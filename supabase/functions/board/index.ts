@@ -64,7 +64,17 @@ Deno.serve(async req => {
   if (await limited('ip:' + (await sha(ip)).slice(0, 16), 120, 10)) return out({ error: 'slow down' }, 429);
   if (typeof q.key !== 'string' || !/^[A-Z2-9]{12}$/.test(q.key)) return out({ error: 'bad key' }, 400);
   const kh = await sha(q.key);
-  if (q.op === 'whoami') { const { data } = await db.from('players').select('tag').eq('key_hash', kh).maybeSingle(); return out({ tag: data ? data.tag : null }); }
+  if (q.op === 'whoami') { const { data } = await db.from('players').select('tag, trusted').eq('key_hash', kh).maybeSingle(); return out({ tag: data ? data.tag : null, trusted: !!(data && data.trusted) }); }
+  if (q.op === 'import') { // a trusted player's best saved before the leaderboard: time and ghost track as the phone has them (unchecked)
+    const { data: me } = await db.from('players').select('tag, trusted').eq('key_hash', kh).maybeSingle(); if (!me || !me.trusted) return out({ error: 'not allowed' }, 403);
+    const g = q.ghost; if (!Number.isInteger(q.ms) || q.ms < 1000 || q.ms > 3600000 || ![150, 400, 800].includes(q.aa) || !Array.isArray(g) || g.length % 6 || g.length > 36000 || !g.every(Number.isInteger)) return out({ error: 'bad import' }, 400);
+    if (typeof q.course !== 'string' || !/^([a-z0-9-]{1,40}|L5)$/.test(q.course) || typeof q.ch !== 'string' || q.ch.length > 12) return out({ error: 'bad course' }, 400);
+    const board = q.course + '|' + q.ch + '|' + PHYS + '|' + q.aa;
+    const { data: old } = await db.from('runs').select('ms').eq('board', board).eq('key_hash', kh).maybeSingle();
+    if (!old || q.ms < old.ms) { const { error } = await db.from('runs').upsert({ board, key_hash: kh, ms: q.ms, ticks: Math.round(q.ms / 10) + 1, replay: null, ghost: g, src: 'import', created_at: new Date().toISOString() }); if (error) return out({ error: 'could not save' }, 500); }
+    const { data: rk } = await db.rpc('board_rank_of', { b: board, t: me.tag }); const row = rk && rk[0] || {};
+    return out({ ms: row.ms, rank: row.rank, total: row.total, board });
+  }
   if (q.op === 'claim') {
     const { data: me } = await db.from('players').select('tag').eq('key_hash', kh).maybeSingle(); if (me) return out({ tag: me.tag }); // already named: names are forever
     if (!okTag(q.tag)) return out({ error: 'name not allowed' }, 400);
@@ -86,7 +96,7 @@ Deno.serve(async req => {
     const r = replay(stage, level, q.aa, q.yaw, T, F); if (r.err) return out({ error: 'run did not check out (' + r.err + ')' }, 422);
     const board = q.course + '|' + q.ch + '|' + PHYS + '|' + q.aa;
     const { data: old } = await db.from('runs').select('ms').eq('board', board).eq('key_hash', kh).maybeSingle();
-    if (!old || r.ms < old.ms) { const { error } = await db.from('runs').upsert({ board, key_hash: kh, ms: r.ms, ticks: r.ticks, replay: { yaw: q.yaw, t: q.t, f: q.f }, ghost: r.ghost, created_at: new Date().toISOString() }); if (error) return out({ error: 'could not save' }, 500); }
+    if (!old || r.ms < old.ms) { const { error } = await db.from('runs').upsert({ board, key_hash: kh, ms: r.ms, ticks: r.ticks, replay: { yaw: q.yaw, t: q.t, f: q.f }, ghost: r.ghost, src: 'replay', created_at: new Date().toISOString() }); if (error) return out({ error: 'could not save' }, 500); }
     const { data: rk } = await db.rpc('board_rank_of', { b: board, t: me.tag });
     const row = rk && rk[0] || {};
     return out({ ms: r.ms, best: row.ms, rank: row.rank, total: row.total, board });

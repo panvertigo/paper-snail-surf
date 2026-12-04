@@ -68,7 +68,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #227 2026-12-03 20:10</div>
+<div id="build">build #229 2026-12-03 20:15</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -2638,7 +2638,7 @@ var Board = (() => { /* var: toStart() may run before this line on load */
   const c = globalThis.SURF_COURSE || '', edit = /^#edit/.test(location.hash);
   const course = edit || stageMeta.park ? null : LEVEL === 'custom' && /^f_[a-z0-9-]+$/.test(c) && globalThis.SURF_CH ? c.slice(2) : LEVEL === 5 && !c ? 'L5' : null;
   const ch = course === 'L5' ? '-' : globalThis.SURF_CH, id = () => course + '|' + ch + '|' + PHYS_HASH + '|' + P.airaccel;
-  let key = store.get('surf_board_key'), tag = store.get('surf_board_tag'), wr = null, mine = null, top = null, wrNpc = null, pending = null, busy = false, note = '', gen = 0;
+  let key = store.get('surf_board_key'), tag = store.get('surf_board_tag'), wr = null, mine = null, top = null, wrNpc = null, pending = null, busy = false, note = '', gen = 0, trusted = false;
   const T = [], F = []; let yaw0 = 0, carry = 0;
   const fmt = ms => (ms / 1000).toFixed(2), esc = s => String(s).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';'), box = $('board');
   const post = (path, body) => fetch(URL + path, { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY }, body: JSON.stringify(body) });
@@ -2658,8 +2658,8 @@ var Board = (() => { /* var: toStart() may run before this line on load */
   }
   async function load() {
     if (!course) return;
-    try { const b = id(), [g, t, m] = await Promise.all([rpc('board_ghost', { b }), rpc('board_top', { b, n: 5 }), tag ? rpc('board_rank_of', { b, t: tag }) : []]);
-      wr = g[0] || null; top = t; mine = m[0] || null; line(); ghost(); settings();
+    try { const b = id(), [g, t, m, w] = await Promise.all([rpc('board_ghost', { b }), rpc('board_top', { b, n: 5 }), tag ? rpc('board_rank_of', { b, t: tag }) : [], key && tag ? call({ op: 'whoami', key }).catch(() => ({})) : {}]);
+      wr = g[0] || null; top = t; mine = m[0] || null; trusted = !!w.trusted; line(); ghost(); settings();
     } catch (e) { console.warn('leaderboard', e); }
   }
   function show(html) { box.innerHTML = html; box.hidden = !html; }
@@ -2680,9 +2680,14 @@ var Board = (() => { /* var: toStart() may run before this line on load */
   function settings() {
     const el = $('bdset'); if (!el) return;
     let h = tag ? 'You are <b style="color:#fff">' + esc(tag) + '</b>. Your code: <b style="color:#fff;user-select:all;-webkit-user-select:all">' + key.replace(/(....)(?=.)/g, '$1-') + '</b><br>It brings your name back on another phone or browser: keep it.'
-      : 'Finish a run to pick a name.<br>Have a code? <input id="bdcode" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false"> <button id="bdcgo">Use</button>';
+      : 'Pick a name: <input id="bdnew" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false"> <button id="bdngo">Join</button><br>Have a code? <input id="bdcode" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false"> <button id="bdcgo">Use</button>';
+    const imp = trusted && course && best && (!mine || Math.round(best * 100) * 10 < mine.ms); /* trusted players: add a best saved before the leaderboard (unchecked) */
+    if (imp) h += '<br><button id="bdimp" style="margin-top:6px">Add my saved best ' + best.toFixed(2) + '</button>';
     if (course && top && top.length) h += '<ol>' + top.map(r => '<li>' + fmt(r.ms) + '  ' + esc(r.tag) + '</li>').join('') + '</ol>';
     el.innerHTML = h;
+    if (imp) $('bdimp').onclick = async () => { try { let g = []; try { g = JSON.parse(store.get(GK) || '[]') || []; } catch (e) {} if (g.length % 6) g = g.slice(0, g.length - g.length % 6);
+      await call({ op: 'import', key, course, ch, aa: P.airaccel, ms: Math.round(best * 100) * 10, ghost: g.map(Math.round) }); await load(); } catch (e) { $('bdimp').textContent = e.message; } };
+    if (!tag) $('bdngo').onclick = async () => { const v = $('bdnew').value.trim(); if (!v) return; try { const k = key || newKey(), r = await call({ op: 'claim', key: k, tag: v }); key = k; tag = r.tag; store.set('surf_board_key', key); store.set('surf_board_tag', tag); load(); settings(); } catch (e) { $('bdnew').value = ''; $('bdnew').placeholder = e.message; } };
     if (!tag) $('bdcgo').onclick = async () => { const k = $('bdcode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); try { const r = await call({ op: 'whoami', key: k }); if (r.tag) { key = k; tag = r.tag; store.set('surf_board_key', key); store.set('surf_board_tag', tag); load(); } else $('bdcode').value = 'not found'; } catch (e) { $('bdcode').value = 'not found'; } settings(); };
   }
   return {

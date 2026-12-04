@@ -17,6 +17,9 @@ Not stopped: inputs made by a program (a bot). Fine for a hobby game.
 ## Names
 The phone makes a random 12-letter code when it first picks a name; the server stores only its SHA-256. The code owns the name forever (no renames). Safari wipes site data after 7 days unused unless the game is on the home screen, so the code is shown in settings: typing it on any phone brings the name back. Names: 2 to 12 of letters, digits, space, _ and -; a short blocklist; case-insensitive unique.
 
+## Imported bests (trusted players only)
+Times saved on a phone before the leaderboard have no input replay, so they cannot be checked. A player marked trusted (`update players set trusted = true where tag = '<name>'`) sees "Add my saved best" in settings on each course; it uploads the local best and its ghost track (runs.src = 'import'). Granted to Jeffry only (2026-12-03), for his old times, Grand descent above all.
+
 ## Server
 - Supabase project `paper-snail-surf` (ref pgudahghhjjccijfeldy, ca-central-1, free tier, org Little Homies Co). Separate from Turdle on purpose (Turdle holds private data; this endpoint is public).
 - Tables (supabase/migrations/001_board.sql): players, runs (best per player per board, with inputs and the server-made 10 Hz ghost), hits (rate limits: 120 requests per IP and 30 submits per player per 10 minutes). All closed to phones (row-level security, no policies); phones read through board_top / board_ghost / board_rank_of / board_count.
