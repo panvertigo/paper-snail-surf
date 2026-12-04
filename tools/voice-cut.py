@@ -9,6 +9,14 @@ MAXLEN = {'fall': 2.6, 'finish': 3.0}
 os.makedirs(dst, exist_ok=True); man = {}; report = []
 import glob
 for old in glob.glob(dst + '/*.m4a'): os.remove(old)  # a fresh set every run
+def take_db(path, a, b):  # 90th-percentile 10 ms RMS of a take, in dB (same measure as the gain below)
+    raw = subprocess.run([FF, '-v', 'error', '-ss', str(a), '-to', str(b), '-i', path, '-ac', '1', '-ar', str(SR), '-af', 'highpass=f=90,afftdn=nf=-45', '-f', 'f32le', '-'], capture_output=True).stdout
+    x = np.frombuffer(raw, np.float32); nn = len(x) // 441
+    return 20 * np.log10(max(np.percentile(np.sqrt(np.mean(x[:nn*441].reshape(nn, 441) ** 2, axis=1)), 90), 1e-6))
+MED = {}
+for name, d in segs.items():
+    if d.get('manual'): k = d.get('kind') or KEY.get(name) or name.lower(); MED.setdefault(k, []).extend(take_db(glob.glob('%s/%s.*' % (src, name))[0], a, b) for a, b, m in d['segs'])
+MED = {k: float(np.median(v)) for k, v in MED.items() if v}
 for name, d in segs.items():
     k = d.get('kind') or KEY.get(name) or name.lower(); best = max([s[2] for s in d['segs']] or [0]); n = len(man.get(k, [])); man.setdefault(k, [])
     for a, b, m in d['segs']:
@@ -24,7 +32,10 @@ for name, d in segs.items():
         x = np.frombuffer(raw, np.float32).copy()
         fi, fo = int(0.01 * SR), int(0.06 * SR); x[:fi] *= np.linspace(0, 1, fi); x[-fo:] *= np.linspace(1, 0, fo)
         hop = 441; nn = len(x) // hop; e = np.sqrt(np.mean(x[:nn*hop].reshape(nn, hop) ** 2, axis=1)); rms = np.percentile(e, 90)
-        g = min(10 ** (-16 / 20) / max(rms, 1e-6), 0.89 / max(np.abs(x).max(), 1e-6));  # every take to the same loudness (90th-percentile 10 ms RMS at -16 dB; tools/voice-editor.html previews the same gain) x = np.clip(x * g, -1, 1).astype(np.float32)
+        if d.get('manual'):  # voice-editor takes: keep the recording's level (the editor's volume sliders were set against it), only pull outlier takes toward their category's median, at most 6 dB (tools/voice-editor.html previews the same)
+            g = 10 ** (np.clip(MED[k] - 20 * np.log10(max(rms, 1e-6)), -6, 6) / 20)
+        else: g = 10 ** (-16 / 20) / max(rms, 1e-6)  # auto-cut takes: all to -16 dB
+        g = min(g, 0.89 / max(np.abs(x).max(), 1e-6)); x = np.clip(x * g, -1, 1).astype(np.float32)
         subprocess.run([FF, '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'aac', '-b:a', '80k', out], input=x.tobytes(), check=True)
         man[k].append({'f': os.path.basename(out), 'src': '%s %.2f-%.2f' % (name, a, b), 'len': round(t1 - t0, 2)})
 if FX: man['_fx'] = FX

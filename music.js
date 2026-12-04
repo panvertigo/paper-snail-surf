@@ -245,7 +245,7 @@
   // Not every event speaks (Jeffry 2026-12-04: keep it fresh): a chance per kind, rarer for events that happen all the time, plus a 4 s quiet gap after any line. ?voice=all in the URL makes every event speak (testing).
   const V_CHANCE = { land: 0.10, gate: 0.12, air: 0.20, speed: 0.20, rocket: 0.25, start: 0.20, fall: 0.25, finish: 0.50 }, V_GAP = 4, V_ALL = /[?&]voice=all/.test(location.search);
   let vT = -1e9;
-  const VV = 4; // bump after re-cutting voice/ (Safari caches the clips)
+  const VV = 5; // bump after re-cutting voice/ (Safari caches the clips)
   const vRaw = {}, vBuf = {}, vLast = {}; let vSrc = null, vFx = {};
   fetch('voice/voice.json?v=' + VV).then(r => r.json()).then(m => { vFx = m._fx || {}; delete m._fx; for (const k in m) vRaw[k] = m[k].map(x => fetch('voice/' + x.f + '?v=' + VV).then(r => r.arrayBuffer()).catch(() => null)); }).catch(() => {});
   async function vGet(k, i) { // decoded lazily: decodeAudioData needs the context, which exists only after the first touch
@@ -260,8 +260,8 @@
       const n = vRaw[kind].length; let i = Math.floor(Math.random() * n); if (n > 1 && i === vLast[kind]) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n; vLast[kind] = i;
       const b = await vGet(kind, i); if (!b) return;
       if (vSrc) { try { vSrc.stop(); } catch (e) {} }
-      // A small squeaky snail, per category from voice.json _fx (set with the sliders in tools/voice-editor.html): pitch up in semitones (also faster), a random spread around it, high-pass (thin), low-pass (soft), volume in dB. Defaults: +4.5 st, spread 1.5 st, 320 Hz, 7 kHz, -16 dB. Every clip is levelled to the same loudness when cut.
-      const f = Object.assign({ pitch: 4.5, vary: 1.5, vol: -16, hp: 320, lp: 7000 }, vFx[kind]);
+      // A small squeaky snail, per category from voice.json _fx (set with the sliders in tools/voice-editor.html): pitch up in semitones (also faster), a random spread around it, high-pass (thin), low-pass (soft), volume in dB. Defaults: +4.5 st, spread 1.5 st, 320 Hz, 7 kHz, -11 dB. Clips keep their recorded level, outlier takes pulled toward their category median (at most 6 dB) when cut.
+      const f = Object.assign({ pitch: 4.5, vary: 1.5, vol: -11, hp: 320, lp: 7000 }, vFx[kind]);
       const s = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
       s.buffer = b; s.playbackRate.value = Math.pow(2, (f.pitch + (Math.random() - 0.5) * f.vary) / 12); hp.type = 'highpass'; hp.frequency.value = f.hp; hp.Q.value = 0.6; lp.type = 'lowpass'; lp.frequency.value = Math.min(f.lp, 20000); lp.Q.value = 0.5; g.gain.value = Math.pow(10, f.vol / 20) * vol;
       s.connect(hp); hp.connect(lp); lp.connect(g); g.connect(sfxBus); s.start(); vSrc = s; s.onended = () => { if (vSrc === s) vSrc = null; };

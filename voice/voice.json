@@ -219,56 +219,56 @@
   "start": {
    "pitch": 4.6,
    "vary": 1.4,
-   "vol": -16,
+   "vol": -13.0,
    "hp": 800,
    "lp": 7100
   },
   "land": {
    "pitch": 4.5,
    "vary": 1.5,
-   "vol": -16,
+   "vol": -7.0,
    "hp": 220,
    "lp": 10000
   },
   "air": {
    "pitch": 8.1,
    "vary": 1.5,
-   "vol": -16,
+   "vol": -17.0,
    "hp": 930,
    "lp": 7000
   },
   "gate": {
    "pitch": 4.5,
    "vary": 1.5,
-   "vol": -16,
+   "vol": -9.0,
    "hp": 320,
    "lp": 7000
   },
   "rocket": {
    "pitch": 2.9,
    "vary": 1.5,
-   "vol": -16,
+   "vol": -13.5,
    "hp": 270,
    "lp": 3400
   },
   "speed": {
    "pitch": 6.5,
    "vary": 1.5,
-   "vol": -16,
+   "vol": -7.0,
    "hp": 320,
    "lp": 14500
   },
   "fall": {
    "pitch": 4.5,
    "vary": 1.5,
-   "vol": -16,
+   "vol": -1.0,
    "hp": 320,
    "lp": 7000
   },
   "finish": {
    "pitch": 4.2,
    "vary": 1.5,
-   "vol": -16,
+   "vol": -7.0,
    "hp": 320,
    "lp": 7000
   }
