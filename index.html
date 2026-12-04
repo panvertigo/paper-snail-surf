@@ -18,15 +18,28 @@ canvas{display:block;touch-action:none}
 #timer{position:fixed;left:50%;top:12px;transform:translateX(-50%);font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 2px 6px #000a;pointer-events:none}
 #best,#prog{position:fixed;left:12px;font-size:13px;opacity:.8;pointer-events:none;text-shadow:0 1px 4px #000a}
 #best{top:12px}#prog{top:30px}
-#wr{position:fixed;left:12px;top:48px;font-size:12px;opacity:.62;pointer-events:none;text-shadow:0 1px 4px #000a;font-variant-numeric:tabular-nums}
+#wr{position:fixed;left:6px;top:44px;padding:4px 8px 6px 6px;font-size:12px;opacity:.7;cursor:pointer;text-shadow:0 1px 4px #000a;font-variant-numeric:tabular-nums}
+#wr:empty{display:none}
+#lb{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100vw - 32px));max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;background:#0b0f1aee;border-radius:14px;padding:12px 16px 14px;font-size:14px;box-shadow:0 6px 30px #0009;z-index:10}
+#lb[hidden]{display:none}
+#lb .lbh{display:flex;justify-content:space-between;align-items:center;font-size:17px}
+#lb .lbh button{background:none;border:0;color:#fff;font-size:20px;padding:2px 6px}
+#lb .lbs,#lb small{color:#9fb0c8;font-size:12px}
+#lb ol{margin:10px 0 4px;padding-left:26px;font-variant-numeric:tabular-nums}
+#lb li{padding:2px 0}#lb li span{display:inline-block;width:62px}
+#lb .me{color:#ffd98a}
+#lb li[data-i]{cursor:pointer;border-radius:6px;padding:4px 6px;margin-left:-6px}#lb li.on{background:#ffd27a26}
+#lb hr{border:0;border-top:1px solid #ffffff22;margin:10px 0}
+#lb p{margin:8px 0}
+#lb .code{user-select:all;-webkit-user-select:all;letter-spacing:1px}
+#lb input{width:110px;padding:6px 8px;border:0;border-radius:6px;background:#ffffff26;color:#fff;font-size:16px}
+#lb button:not(#lbx){padding:7px 12px;border:0;border-radius:8px;background:#3fc1c9;color:#000;font-size:14px;font-weight:600}
 #wr b{color:#ffd98a;font-weight:600}
 #board{position:fixed;left:50%;top:calc(50% + 74px);transform:translateX(-50%);background:#000a;padding:10px 14px;border-radius:12px;font-size:14px;text-align:center;max-width:82vw;line-height:1.45}
 #board[hidden]{display:none}
 #board input{width:120px;padding:7px 9px;border:0;border-radius:8px;background:#ffffff26;color:#fff;font-size:16px}
-#board button,#bdset button{padding:7px 12px;border:0;border-radius:8px;background:#3fc1c9;color:#000;font-size:14px;font-weight:600}
-#board small,#bdset{color:#9fb0c8;font-size:12px}
-#bdset input{width:110px;padding:5px 7px;border:0;border-radius:6px;background:#ffffff26;color:#fff;font-size:14px}
-#bdset ol{margin:4px 0 0;padding-left:22px;color:#fff}
+#board button{padding:7px 12px;border:0;border-radius:8px;background:#3fc1c9;color:#000;font-size:14px;font-weight:600}
+#board small{color:#9fb0c8;font-size:12px}
 .btn{position:fixed;top:8px;width:40px;height:40px;border-radius:20px;border:0;background:#ffffff22;color:#fff;font-size:20px;backdrop-filter:blur(6px)}
 #restart{right:8px}#gear{right:56px}
 #msg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:17px;line-height:1.4;background:#000a;padding:14px 18px;border-radius:12px;max-width:80vw;pointer-events:none}
@@ -64,11 +77,12 @@ canvas{display:block;touch-action:none}
 <div id="prog"></div>
 <div id="wr"></div>
 <div id="board" hidden></div>
+<div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #229 2026-12-03 20:15</div>
+<div id="build">build #230 2026-12-03 20:26</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -87,8 +101,6 @@ canvas{display:block;touch-action:none}
   <input id="sfx" type="range" min="0" max="100" step="5">
   <label>Ghosts (your best run, other snails)</label>
   <div class="row" id="gh"><button data-g="1">show</button><button data-g="0">hide</button></div>
-  <label>Leaderboard</label>
-  <div id="bdset"></div>
   <label>Sector times<br><small style="color:#9fb0c8"><span style="color:#b14dff">best of all</span> · <span style="color:#2fd66f">your best</span> · <span style="color:#ffd400">slower</span></small></label>
   <div class="row" id="secs"><button data-s="1">show</button><button data-s="0">hide</button></div>
   <label>Camera</label>
@@ -2581,7 +2593,7 @@ cv.tabIndex = -1; cv.style.outline = 'none'; // so the page can put keyboard foc
 function focusGame() { try { window.focus(); if (document.activeElement && document.activeElement !== cv && document.activeElement !== document.body) document.activeElement.blur(); cv.focus({ preventScroll: true }); } catch (e) {} }
 addEventListener('load', focusGame); addEventListener('focus', focusGame); document.addEventListener('visibilitychange', () => { if (!document.hidden) focusGame(); });
 cv.addEventListener('pointerdown', e => {
-  e.preventDefault(); $('settings').hidden = true; focusGame();
+  e.preventDefault(); $('settings').hidden = true; $('lb').hidden = true; focusGame();
   if (pid !== null) return;
   if (intro.on) { intro.on = false; showMsg(START_MSG); return; } // tap skips the flyover, never drops in blind
   pid = e.pointerId; lastX = anchorX = e.clientX; lastT = downT = e.timeStamp; anchorY = e.clientY; fingerDown = true; steerAcc = 0; pxSpeed = 0; moved = 0; joyOff = 0; applied.length = 0; startedRun = state !== 'run';
@@ -2608,7 +2620,7 @@ cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 for (const g of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(g, e => e.preventDefault());
-document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('#settings')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('#settings, #lb')) e.preventDefault(); }, { passive: false });
 /* the settings panel must scroll and its sliders drag: blocking every touchmove made its lower half unreachable on iPhone */
 addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range') return; /* typing a name or code */
@@ -2638,7 +2650,7 @@ var Board = (() => { /* var: toStart() may run before this line on load */
   const c = globalThis.SURF_COURSE || '', edit = /^#edit/.test(location.hash);
   const course = edit || stageMeta.park ? null : LEVEL === 'custom' && /^f_[a-z0-9-]+$/.test(c) && globalThis.SURF_CH ? c.slice(2) : LEVEL === 5 && !c ? 'L5' : null;
   const ch = course === 'L5' ? '-' : globalThis.SURF_CH, id = () => course + '|' + ch + '|' + PHYS_HASH + '|' + P.airaccel;
-  let key = store.get('surf_board_key'), tag = store.get('surf_board_tag'), wr = null, mine = null, top = null, wrNpc = null, pending = null, busy = false, note = '', gen = 0, trusted = false;
+  let key = store.get('surf_board_key'), tag = store.get('surf_board_tag'), wr = null, mine = null, top = null, wrNpc = null, pending = null, busy = false, note = '', gen = 0, trusted = false, pick = null;
   const T = [], F = []; let yaw0 = 0, carry = 0;
   const fmt = ms => (ms / 1000).toFixed(2), esc = s => String(s).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';'), box = $('board');
   const post = (path, body) => fetch(URL + path, { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY }, body: JSON.stringify(body) });
@@ -2648,17 +2660,18 @@ var Board = (() => { /* var: toStart() may run before this line on load */
   function newKey() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = crypto.getRandomValues(new Uint8Array(12)); let s = ''; for (const x of b) s += A[x % A.length]; return s; }
   function line() { // the one quiet line under your best: the record, and where you stand
     const el = $('wr'); if (!course) { el.textContent = ''; return; }
-    if (!wr) { el.innerHTML = top ? 'Record: nobody yet' : ''; return; }
-    el.innerHTML = 'WR <b>' + fmt(wr.ms) + '</b> ' + esc(wr.tag) + (mine ? '  ·  you #' + mine.rank + (mine.ms > wr.ms ? ' +' + fmt(mine.ms - wr.ms) : '') : '');
+    if (!wr) { el.innerHTML = 'Record: ' + (top ? 'nobody yet' : '…') + ' ›'; return; }
+    el.innerHTML = 'Record <b>' + fmt(wr.ms) + '</b> ' + esc(wr.tag) + (mine ? '  ·  you #' + mine.rank + (mine.ms > wr.ms ? ' +' + fmt(mine.ms - wr.ms) : '') : '') + (pick && pick.tag !== wr.tag ? '  ·  ghost ' + esc(pick.tag) + ' ' + fmt(pick.ms) : '') + ' ›';
   }
-  function ghost() { // the record run as a pale gold snail (not when the record is yours: your own ghost already shows it)
-    if (!wr || !wr.ghost || wr.ghost.length < 18 || (tag && wr.tag === tag)) { if (wrNpc) { wrNpc.s = [0, -1e7, 0, 0, 100, 0, 0, -1e7, 0, 0, 100, 0]; wrNpc.n = 2; } return; }
+  function ghost() { // the record run as a pale gold snail (not when the record is yours: your own ghost already shows it), or the run you tapped in the leaderboard
+    const src = pick || wr;
+    if (!src || !src.ghost || src.ghost.length < 18 || (!pick && tag && wr.tag === tag)) { if (wrNpc) { wrNpc.s = [0, -1e7, 0, 0, 100, 0, 0, -1e7, 0, 0, 100, 0]; wrNpc.n = 2; } return; }
     if (!wrNpc) { wrNpc = makeNpc(0xffd27a, 1.25); wrNpc.g.traverse(m => { const ms = !m.material ? [] : Array.isArray(m.material) ? m.material : [m.material]; ms.forEach(q => { q.transparent = true; q.opacity = 0.5; }); }); wrNpc.ghost = true; npcs.racers.push(wrNpc); }
-    wrNpc.s = wr.ghost; wrNpc.n = wr.ghost.length / 6; warmNpcs();
+    wrNpc.s = src.ghost; wrNpc.n = src.ghost.length / 6; warmNpcs();
   }
   async function load() {
     if (!course) return;
-    try { const b = id(), [g, t, m, w] = await Promise.all([rpc('board_ghost', { b }), rpc('board_top', { b, n: 5 }), tag ? rpc('board_rank_of', { b, t: tag }) : [], key && tag ? call({ op: 'whoami', key }).catch(() => ({})) : {}]);
+    try { const b = id(), [g, t, m, w] = await Promise.all([rpc('board_ghost', { b }), rpc('board_top', { b, n: 10 }), tag ? rpc('board_rank_of', { b, t: tag }) : [], key && tag ? call({ op: 'whoami', key }).catch(() => ({})) : {}]);
       wr = g[0] || null; top = t; mine = m[0] || null; trusted = !!w.trusted; line(); ghost(); settings();
     } catch (e) { console.warn('leaderboard', e); }
   }
@@ -2677,21 +2690,44 @@ var Board = (() => { /* var: toStart() may run before this line on load */
       if (gen === g0) show(first ? '<b>World record!</b>' + (mine.total > 1 ? '<br><small>first of ' + mine.total + '</small>' : '') : '#' + r.rank + ' of ' + r.total + (wr ? '  ·  WR ' + fmt(wr.ms) + ' ' + esc(wr.tag) : ''));
     } catch (e) { busy = false; if (gen === g0) show('<small>Leaderboard: ' + esc(e.message) + '</small>'); }
   }
-  function settings() {
-    const el = $('bdset'); if (!el) return;
-    let h = tag ? 'You are <b style="color:#fff">' + esc(tag) + '</b>. Your code: <b style="color:#fff;user-select:all;-webkit-user-select:all">' + key.replace(/(....)(?=.)/g, '$1-') + '</b><br>It brings your name back on another phone or browser: keep it.'
-      : 'Pick a name: <input id="bdnew" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false"> <button id="bdngo">Join</button><br>Have a code? <input id="bdcode" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false"> <button id="bdcgo">Use</button>';
-    const imp = trusted && course && best && (!mine || Math.round(best * 100) * 10 < mine.ms); /* trusted players: add a best saved before the leaderboard (unchecked) */
-    if (imp) h += '<br><button id="bdimp" style="margin-top:6px">Add my saved best ' + best.toFixed(2) + '</button>';
-    if (course && top && top.length) h += '<ol>' + top.map(r => '<li>' + fmt(r.ms) + '  ' + esc(r.tag) + '</li>').join('') + '</ol>';
-    el.innerHTML = h;
-    if (imp) $('bdimp').onclick = async () => { try { let g = []; try { g = JSON.parse(store.get(GK) || '[]') || []; } catch (e) {} if (g.length % 6) g = g.slice(0, g.length - g.length % 6);
-      await call({ op: 'import', key, course, ch, aa: P.airaccel, ms: Math.round(best * 100) * 10, ghost: g.map(Math.round) }); await load(); } catch (e) { $('bdimp').textContent = e.message; } };
-    if (!tag) $('bdngo').onclick = async () => { const v = $('bdnew').value.trim(); if (!v) return; try { const k = key || newKey(), r = await call({ op: 'claim', key: k, tag: v }); key = k; tag = r.tag; store.set('surf_board_key', key); store.set('surf_board_tag', tag); load(); settings(); } catch (e) { $('bdnew').value = ''; $('bdnew').placeholder = e.message; } };
-    if (!tag) $('bdcgo').onclick = async () => { const k = $('bdcode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); try { const r = await call({ op: 'whoami', key: k }); if (r.tag) { key = k; tag = r.tag; store.set('surf_board_key', key); store.set('surf_board_tag', tag); load(); } else $('bdcode').value = 'not found'; } catch (e) { $('bdcode').value = 'not found'; } settings(); };
+  // Trusted players: every best saved on this phone before the leaderboard, all courses at once (unchecked: no input replay exists for them). Keys as LKEY / BK / GK build them.
+  const SAVED = [['intro', 'Intro'], ['undertow', 'Undertow'], ['lanterns', 'Lantern rise'], ['ink', 'Ink'], ['ink-hard', 'Ink (hard)'], ['ink-brutal', 'Ink (brutal)'], ['L5', 'Grand descent']];
+  let impNote = '';
+  async function importAll() {
+    const done = [];
+    for (const [name, label] of SAVED) {
+      const lk = name === 'L5' ? '5' : 'custom_f_' + name, b = +store.get('surf_run_L' + lk); if (!b) continue;
+      try { let cch = '-'; if (name !== 'L5') { const r = await fetch('levels/' + name + '.json?v=' + Date.now()); if (!r.ok) continue; const js = JSON.stringify(JSON.parse(await r.text())); let hh = 2166136261; for (let i = 0; i < js.length; i++) { hh ^= js.charCodeAt(i); hh = Math.imul(hh, 16777619) >>> 0; } cch = hh.toString(36); }
+        let g = []; try { g = JSON.parse(store.get('surf_rghost_L' + lk) || '[]') || []; } catch (e) {} g = g.slice(0, g.length - g.length % 6).map(Math.round);
+        const r = await call({ op: 'import', key, course: name, ch: cch, aa: P.airaccel, ms: Math.round(b * 100) * 10, ghost: g }); done.push(label + ' ' + fmt(r.ms) + ' #' + r.rank);
+      } catch (e) { done.push(label + ': ' + e.message); }
+    }
+    impNote = done.length ? done.join('<br>') : 'No saved times on this phone.'; await load();
   }
+  function settings() { // the leaderboard popup (opened from the Record line, top left)
+    const el = $('lb'); if (!el || el.hidden) return;
+    let h = '<div class="lbh"><b>Leaderboard</b><button id="lbx" aria-label="close">✕</button></div><div class="lbs">' + esc(LEVEL_LABEL) + '  ·  air grip ' + P.airaccel + '</div>';
+    if (!course) h += '<p>Only the built-in levels have leaderboards.</p>';
+    else if (!top) h += '<p>Loading…</p>';
+    else if (!top.length) h += '<p>Nobody yet. Finish a run to set the first time.</p>';
+    else h += '<ol>' + top.map((r, i) => '<li data-i="' + i + '" class="' + (tag && r.tag === tag ? 'me' : '') + ((pick ? pick.tag === r.tag : i === 0) ? ' on' : '') + '"><span>' + fmt(r.ms) + '</span> ' + esc(r.tag) + '</li>').join('') + '</ol><small>Tap a time to race that ghost (gold snail).</small>' + (mine && mine.rank > top.length ? '<p class="me">You: #' + mine.rank + ' of ' + mine.total + '  ·  ' + fmt(mine.ms) + '</p>' : '');
+    h += '<hr>';
+    h += tag ? '<p>You are <b>' + esc(tag) + '</b>.<br>Your code <b class="code">' + key.replace(/(....)(?=.)/g, '$1-') + '</b><br><small>Typing it on another phone or browser brings your name back. Keep it.</small></p>'
+      : '<p>Pick a name <input id="bdnew" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false"> <button id="bdngo">Join</button><br><small>Names are yours forever.</small></p><p>Have a code? <input id="bdcode" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false"> <button id="bdcgo">Use</button></p>';
+    if (trusted) h += '<p><button id="bdimp">Add my saved bests (all levels)</button>' + (impNote ? '<br><small>' + impNote + '</small>' : '') + '</p>';
+    el.innerHTML = h;
+    $('lbx').onclick = () => { el.hidden = true; };
+    el.querySelectorAll('li[data-i]').forEach(li => li.onclick = async () => { const r = top[+li.dataset.i]; if (!r) return;
+      try { const g = (await rpc('board_ghost_of', { b: id(), t: r.tag }))[0]; if (!g || !g.ghost || g.ghost.length < 18) { li.querySelector('span').textContent = 'no ghost'; return; }
+        pick = g; ghost(); line(); el.hidden = true; if (!showGhost) { showGhost = true; store.set('surf_ghostshow', '1'); syncSettings(); } /* you asked to see it */
+      } catch (e) {} });
+    if (trusted) $('bdimp').onclick = async () => { $('bdimp').disabled = true; $('bdimp').textContent = 'Adding…'; await importAll(); };
+    if (!tag) $('bdngo').onclick = async () => { const v = $('bdnew').value.trim(); if (!v) return; try { const k = key || newKey(), r = await call({ op: 'claim', key: k, tag: v }); key = k; tag = r.tag; store.set('surf_board_key', key); store.set('surf_board_tag', tag); await load(); } catch (e) { $('bdnew').value = ''; $('bdnew').placeholder = e.message; } };
+    if (!tag) $('bdcgo').onclick = async () => { const k = $('bdcode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); try { const r = await call({ op: 'whoami', key: k }); if (r.tag) { key = k; tag = r.tag; store.set('surf_board_key', key); store.set('surf_board_tag', tag); await load(); } else $('bdcode').value = 'not found'; } catch (e) { $('bdcode').value = 'not found'; } };
+  }
+  $('wr').onclick = () => { $('settings').hidden = true; $('lb').hidden = false; settings(); load(); };
   return {
-    load, settings,
+    load, settings, line,
     reset(keep) { // keep: the cannon shot after a finish (the finish box stays a few seconds, unless you are typing in it)
       T.length = 0; F.length = 0; carry = 0;
       if (!keep) { gen++; show(''); } else { const g0 = gen; setTimeout(() => { if (gen === g0 && state === 'run' && !(document.activeElement && document.activeElement.id === 'bdname')) show(''); }, 6000); }
@@ -2709,7 +2745,7 @@ var Board = (() => { /* var: toStart() may run before this line on load */
     },
   };
 })();
-Board.load(); Board.settings();
+Board.line(); Board.load();
 
 // ---------- UI ----------
 $('restart').onclick = e => { e.stopPropagation(); resetRun(); };
