@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Editor</title>
+<style>
+:root{--bg:#16141c;--panel:#211e2a;--ink:#ece8f4;--dim:#9a93ad;--reg:#ffd27a;--sel:#7dffb0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 system-ui,sans-serif}
+header{padding:10px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #ffffff14;position:sticky;top:0;background:var(--bg);z-index:2}
+h1{font-size:15px;margin:0 10px 0 0}
+button,label.btn{background:#ffffff1a;color:var(--ink);border:0;border-radius:7px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover,label.btn:hover{background:#ffffff2a}
+button.go{background:#3fc1c9;color:#000;font-weight:600}
+button.on{background:#7dffb0;color:#000}
+.sp{flex:1}
+#status{color:var(--dim)}
+.help{color:var(--dim);font-size:12px;padding:8px 16px 0}
+.help b{color:var(--ink);font-weight:600}
+.cat{margin:8px 16px;background:var(--panel);border-radius:10px;padding:8px 10px}
+.top{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.top h2{font-size:14px;margin:0;min-width:130px}
+.top h2 small{color:var(--dim);font-weight:400;display:block;font-size:11px}
+.sl{display:flex;flex-direction:column;font-size:11px;color:var(--dim);min-width:120px}
+.sl span b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.sl input{width:130px;accent-color:#3fc1c9}
+.scroll{overflow-x:auto;overflow-y:hidden;border-radius:7px;background:#0c0b10}
+canvas{display:block;cursor:crosshair}
+.err{color:#ff8a9a;padding:6px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Voice Editor</h1>
+  <button id="zout">Zoom −</button><button id="zin">Zoom +</button>
+  <button id="raw" title="Hear the takes without the snail effects">Effects on</button>
+  <button id="stop">Stop (Esc)</button>
+  <span id="status">loading…</span><span class="sp"></span>
+  <label class="btn">Load JSON<input id="pickj" type="file" accept=".json,application/json" hidden></label>
+  <button class="go" id="save">Export JSON</button>
+</header>
+<div class="help">
+  <b>Click a take</b> (yellow) to play it with that category's effects; only one sound plays at a time. <b>Drag on empty space</b> to add a take, <b>drag an edge</b> to trim, <b>Delete</b> removes the selected take, <b>Space</b> replays, <b>Shift+click</b> plays from that point.
+  Sliders replay the selected take as you let go. Everything autosaves in this browser. <b>Export JSON</b> downloads voice-edit.json (all takes and all sliders): put it in <code>voice/raw/</code> and tell Claude.
+</div>
+<div id="cats"></div>
+<script>
+// The 8 recordings (voice/raw/wav, gitignored WAV copies of the iPhone takes) and their game category. Open through tools/voice-editor.cmd (a local server: browsers cannot fetch files from file://).
+const SRC = [['Run-start', 'start'], ['Landing_on_a_ramp_2', 'land'], ['Bing_jump-long_air', 'air'], ['Hitting_a_gate', 'gate'], ['Rocket_boost', 'rocket'], ['High_speed', 'speed'], ['Falling', 'fall'], ['Finish', 'finish']];
+const LABEL = { start: 'Run start', land: 'Landing', air: 'Long air', gate: 'Gate', rocket: 'Rocket', speed: 'High speed', fall: 'Falling', finish: 'Finish' };
+const FX0 = { pitch: 4.5, vary: 1.5, vol: -11, hp: 320, lp: 7000 }; // what the game used before this editor (music.js Voice)
+const SL = [['pitch', 'Pitch', 0, 12, 0.1, v => '+' + v.toFixed(1) + ' st'], ['vary', 'Random pitch', 0, 4, 0.1, v => '±' + (v / 2).toFixed(2) + ' st'], ['vol', 'Volume', -30, 0, 0.5, v => v.toFixed(1) + ' dB'],
+  ['hp', 'Thin (high-pass)', 20, 1200, 10, v => v + ' Hz'], ['lp', 'Soft (low-pass)', 1500, 16000, 100, v => v >= 16000 ? 'off' : (v / 1000).toFixed(1) + ' kHz']];
+const AC = new (window.AudioContext || window.webkitAudioContext)();
+const H = 96, $ = id => document.getElementById(id);
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+let pps = 40, fxOn = true, playing = null, active = null;
+const cats = []; // { name, kind, buf, x, regs, sel, fx, cv, el }
+
+function mono(buf) { const a = buf.getChannelData(0); if (buf.numberOfChannels < 2) return a; const b = buf.getChannelData(1), m = new Float32Array(a.length); for (let i = 0; i < a.length; i++) m[i] = (a[i] + b[i]) / 2; return m; }
+function detect(c) { // 10 ms loudness above the noise floor, gaps under 0.25 s merged (same as tools/voice-seg.py)
+  const x = c.x, buf = c.buf, sr = buf.sampleRate, hop = Math.round(sr / 100), n = Math.floor(x.length / hop), db = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let s = 0; for (let j = i * hop; j < (i + 1) * hop; j++) s += x[j] * x[j]; db[i] = 10 * Math.log10(s / hop + 1e-12); }
+  const srt = Array.from(db).sort((a, b) => a - b), floor = srt[Math.floor(n * 0.15)], peak = srt[Math.floor(n * 0.995)], thr = floor + Math.max(10, (peak - floor) * 0.35), on = Array.from(db, v => v > thr), out = [];
+  for (let i = 0; i < n;) { if (!on[i]) { i++; continue; } let j = i; while (j < n && (on[j] || on.slice(j, j + 25).some(Boolean))) j++; if (j - i >= 12) out.push([Math.max(0, i / 100 - 0.06), Math.min(buf.duration, j / 100 + 0.15)]); i = j; }
+  return out;
+}
+async function start() {
+  let man = {}; try { man = await (await fetch('../voice/voice.json', { cache: 'no-store' })).json(); } catch (e) {}
+  const root = $('cats'); let bad = 0;
+  await Promise.all(SRC.map(async ([name, kind], i) => {
+    const c = { name, kind, regs: [], sel: -1, fx: Object.assign({}, FX0, man._fx && man._fx[kind]) }; cats[i] = c;
+    try { c.buf = await AC.decodeAudioData(await (await fetch('../voice/raw/wav/' + name + '.wav')).arrayBuffer()); } catch (e) { bad++; return; }
+    c.x = mono(c.buf);
+    const saved = store.get('vc:' + name), sfx = store.get('vfx:' + kind);
+    if (saved) c.regs = JSON.parse(saved);
+    else if (man[kind]) c.regs = man[kind].filter(t => t.src.startsWith(name + ' ')).map(t => { const [a, b] = t.src.slice(name.length + 1).split('-').map(Number), pad = t.len > b - a + 0.1; return pad ? [Math.max(0, a - 0.06), Math.min(c.buf.duration, b + 0.15)] : [a, b]; }); // the takes in the game now
+    else c.regs = detect(c);
+    if (sfx) Object.assign(c.fx, JSON.parse(sfx));
+  }));
+  for (const c of cats) root.appendChild(card(c));
+  $('status').textContent = bad ? bad + ' recordings did not load: open this page through tools/voice-editor.cmd, and keep the WAVs in voice/raw/wav' : cats.reduce((n, c) => n + c.regs.length, 0) + ' takes in ' + cats.length + ' categories';
+}
+function card(c) {
+  const el = document.createElement('div'); el.className = 'cat'; c.el = el;
+  const top = document.createElement('div'); top.className = 'top'; el.appendChild(top);
+  const h = document.createElement('h2'); top.appendChild(h); c.h = h;
+  if (!c.buf) { h.innerHTML = LABEL[c.kind] + '<small>' + c.name + '.wav</small>'; el.insertAdjacentHTML('beforeend', '<div class="err">Could not load voice/raw/wav/' + c.name + '.wav</div>'); return el; }
+  for (const [k, lab, lo, hi, st, fmt] of SL) {
+    const w = document.createElement('label'); w.className = 'sl'; const sp = document.createElement('span'), inp = document.createElement('input');
+    inp.type = 'range'; inp.min = lo; inp.max = hi; inp.step = st; inp.value = c.fx[k];
+    const show = () => { sp.innerHTML = lab + ' <b>' + fmt(+inp.value) + '</b>'; }; show();
+    inp.oninput = () => { c.fx[k] = +inp.value; show(); store.set('vfx:' + c.kind, JSON.stringify(c.fx)); };
+    inp.onchange = () => { active = c; const r = c.regs[c.sel] || c.regs[0]; if (r) { c.sel = c.regs.indexOf(r); draw(c); play(c, r[0], r[1]); } };
+    inp.ondblclick = () => { inp.value = FX0[k]; inp.oninput(); };
+    w.append(sp, inp); top.appendChild(w);
+  }
+  const sp = document.createElement('span'); sp.className = 'sp'; top.appendChild(sp);
+  const all = document.createElement('button'); all.textContent = 'Use these sliders for all'; all.onclick = () => { for (const o of cats) if (o !== c && o.buf) { o.fx = Object.assign({}, c.fx); store.set('vfx:' + o.kind, JSON.stringify(o.fx)); o.el.querySelectorAll('input[type=range]').forEach((inp, i) => { inp.value = o.fx[SL[i][0]]; inp.dispatchEvent(new Event('input')); }); } };
+  const re = document.createElement('button'); re.textContent = 'Re-detect'; re.onclick = () => { c.regs = detect(c); c.sel = -1; changed(c); };
+  top.append(all, re);
+  const sc = document.createElement('div'); sc.className = 'scroll'; c.cv = document.createElement('canvas'); sc.appendChild(c.cv); el.appendChild(sc);
+  wire(c); draw(c); return el;
+}
+function changed(c) { c.regs.sort((a, b) => a[0] - b[0]); store.set('vc:' + c.name, JSON.stringify(c.regs)); draw(c); }
+function draw(c) {
+  if (!c.buf) return;
+  c.h.innerHTML = LABEL[c.kind] + '<small>' + c.regs.length + ' takes · ' + c.name + '</small>';
+  const cv = c.cv, W = Math.ceil(c.buf.duration * pps), dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); g.fillStyle = '#0c0b10'; g.fillRect(0, 0, W, H);
+  c.regs.forEach(([a, b], i) => { const s = i === c.sel; g.fillStyle = s ? '#7dffb033' : '#ffd27a26'; g.fillRect(a * pps, 0, (b - a) * pps, H); g.fillStyle = s ? '#7dffb0' : '#ffd27a'; g.fillRect(a * pps, 0, 2, H); g.fillRect(b * pps - 2, 0, 2, H); g.font = '11px system-ui'; g.fillText(String(i + 1), a * pps + 5, 13); });
+  const x = c.x, spp = x.length / W; g.fillStyle = '#8fb7ff';
+  for (let px = 0; px < W; px++) { let lo = 0, hi = 0; const s0 = Math.floor(px * spp), s1 = Math.min(x.length, Math.floor((px + 1) * spp)); for (let s = s0; s < s1; s++) { const v = x[s]; if (v < lo) lo = v; else if (v > hi) hi = v; } g.fillRect(px, H / 2 - hi * H * 0.48, 1, Math.max(1, (hi - lo) * H * 0.48)); }
+  g.fillStyle = '#ffffff55'; g.font = '10px system-ui'; for (let t = 0; t < c.buf.duration; t += 1) { g.fillRect(t * pps, H - 5, 1, 5); if (t % 5 === 0) g.fillText(t + 's', t * pps + 2, H - 7); }
+  if (playing && playing.c === c) { const t = playing.a + (AC.currentTime - playing.t0) * playing.rate; if (t <= playing.b) { g.fillStyle = '#fff'; g.fillRect(t * pps, 0, 1.5, H); } }
+}
+function stop() { if (playing) { try { playing.src.stop(); } catch (e) {} const c = playing.c; playing = null; draw(c); } }
+function play(c, a, b) { // the game's voice chain (music.js Voice): pitch up (also faster), high-pass, low-pass, volume
+  stop(); AC.resume();
+  const f = c.fx, rate = fxOn ? Math.pow(2, (f.pitch + (Math.random() - 0.5) * f.vary) / 12) : 1, src = AC.createBufferSource(); src.buffer = c.buf; src.playbackRate.value = rate;
+  let node = src;
+  if (fxOn) { const hp = AC.createBiquadFilter(), lp = AC.createBiquadFilter(), g = AC.createGain(); hp.type = 'highpass'; hp.frequency.value = f.hp; hp.Q.value = 0.6; lp.type = 'lowpass'; lp.frequency.value = Math.min(f.lp, 20000); lp.Q.value = 0.5; g.gain.value = Math.pow(10, f.vol / 20); src.connect(hp); hp.connect(lp); lp.connect(g); node = g; }
+  node.connect(AC.destination); src.start(0, a, b - a);
+  playing = { src, t0: AC.currentTime, a, b, c, rate }; src.onended = () => { if (playing && playing.src === src) { playing = null; draw(c); } };
+  (function anim() { if (!playing || playing.src !== src) return; draw(c); requestAnimationFrame(anim); })();
+}
+function wire(c) {
+  const cv = c.cv; let drag = null;
+  const tAt = e => Math.max(0, Math.min(c.buf.duration, (e.clientX - cv.getBoundingClientRect().left) / pps));
+  cv.onmousedown = e => {
+    const t = tAt(e), tol = 6 / pps, prev = active; active = c; if (prev && prev !== c) { prev.sel = -1; draw(prev); }
+    if (e.shiftKey) { play(c, t, c.buf.duration); return; }
+    for (let i = 0; i < c.regs.length; i++) { const r = c.regs[i]; if (Math.abs(t - r[0]) < tol) { drag = { i, k: 0 }; c.sel = i; return; } if (Math.abs(t - r[1]) < tol) { drag = { i, k: 1 }; c.sel = i; return; } }
+    const hit = c.regs.findIndex(r => t > r[0] && t < r[1]);
+    if (hit >= 0) { c.sel = hit; draw(c); play(c, c.regs[hit][0], c.regs[hit][1]); return; }
+    c.regs.push([t, t]); c.sel = c.regs.length - 1; drag = { i: c.sel, k: 1, fresh: true, t0: t };
+  };
+  addEventListener('mousemove', e => { if (!drag) return; const t = tAt(e), r = c.regs[drag.i]; if (drag.fresh) { r[0] = Math.min(drag.t0, t); r[1] = Math.max(drag.t0, t); } else r[drag.k] = t; if (r[0] > r[1]) { r.reverse(); drag.k = 1 - drag.k; } draw(c); });
+  addEventListener('mouseup', () => { if (!drag) return; const r = c.regs[drag.i]; drag = null; if (r[1] - r[0] < 0.05) { c.regs.splice(c.sel, 1); c.sel = -1; changed(c); return; } changed(c); c.sel = c.regs.indexOf(r); draw(c); play(c, r[0], r[1]); });
+}
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { stop(); return; }
+  const c = active; if (!c || c.sel < 0 || e.target.tagName === 'INPUT' && e.key !== ' ') return;
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); c.regs.splice(c.sel, 1); c.sel = -1; changed(c); }
+  if (e.key === ' ') { e.preventDefault(); const r = c.regs[c.sel]; play(c, r[0], r[1]); }
+});
+function exportJSON() { // cuts: same shape voice-cut.py reads (manual = keep every take exactly as drawn); fx: per category, written into voice/voice.json as _fx for the game
+  const o = { cuts: {}, fx: {} };
+  for (const c of cats) { if (!c.buf) continue; o.cuts[c.name] = { dur: +c.buf.duration.toFixed(3), manual: true, kind: c.kind, segs: c.regs.map(([a, b]) => [+a.toFixed(3), +b.toFixed(3), 0]) }; o.fx[c.kind] = Object.assign({}, c.fx); }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 1)], { type: 'application/json' })); a.download = 'voice-edit.json'; a.click();
+}
+async function importJSON(file) {
+  const o = JSON.parse(await file.text()), cuts = o.cuts || o; // also takes the old voice-cuts.json
+  for (const c of cats) { if (!c.buf) continue; if (cuts[c.name]) { c.regs = cuts[c.name].segs.map(s => [s[0], s[1]]); c.sel = -1; changed(c); } if (o.fx && o.fx[c.kind]) { c.fx = Object.assign({}, FX0, o.fx[c.kind]); store.set('vfx:' + c.kind, JSON.stringify(c.fx)); c.el.querySelectorAll('input[type=range]').forEach((inp, i) => { inp.value = c.fx[SL[i][0]]; inp.dispatchEvent(new Event('input')); }); } }
+}
+$('pickj').onchange = e => { if (e.target.files[0]) importJSON(e.target.files[0]); };
+$('save').onclick = exportJSON;
+$('stop').onclick = stop;
+$('raw').onclick = () => { fxOn = !fxOn; $('raw').textContent = fxOn ? 'Effects on' : 'Effects off (raw)'; $('raw').classList.toggle('on', !fxOn); };
+$('zin').onclick = () => { pps = Math.min(400, pps * 1.5); cats.forEach(draw); };
+$('zout').onclick = () => { pps = Math.max(10, pps / 1.5); cats.forEach(draw); };
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && /\.json$/i.test(f.name)) importJSON(f); });
+start();
+</script>
+</body>
+</html>

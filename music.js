@@ -234,8 +234,8 @@
   // ---------- snail voice (recorded takes, voice/*.m4a listed in voice/voice.json) ----------
   // play(kind) picks a random take of that kind (never the same one twice in a row) and cuts off the line still playing, so lines never pile up.
   // TESTING: every event plays. For release add a cooldown (about 3 s) and a chance per event.
-  const vRaw = {}, vBuf = {}, vLast = {}; let vSrc = null;
-  fetch('voice/voice.json').then(r => r.json()).then(m => { for (const k in m) vRaw[k] = m[k].map(x => fetch('voice/' + x.f).then(r => r.arrayBuffer()).catch(() => null)); }).catch(() => {});
+  const vRaw = {}, vBuf = {}, vLast = {}; let vSrc = null, vFx = {};
+  fetch('voice/voice.json?v=2').then(r => r.json()).then(m => { vFx = m._fx || {}; delete m._fx; for (const k in m) vRaw[k] = m[k].map(x => fetch('voice/' + x.f).then(r => r.arrayBuffer()).catch(() => null)); }).catch(() => {});
   async function vGet(k, i) { // decoded lazily: decodeAudioData needs the context, which exists only after the first touch
     const key = k + i; if (vBuf[key] !== undefined) return vBuf[key];
     vBuf[key] = null; const ab = await vRaw[k][i]; if (!ab || !ctx) { delete vBuf[key]; return null; }
@@ -247,9 +247,10 @@
       const n = vRaw[kind].length; let i = Math.floor(Math.random() * n); if (n > 1 && i === vLast[kind]) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n; vLast[kind] = i;
       const b = await vGet(kind, i); if (!b) return;
       if (vSrc) { try { vSrc.stop(); } catch (e) {} }
-      // A small squeaky snail: about 5 semitones up (playbackRate 1.3 to 1.42, a little different each time, which also makes it quicker), thin (high-pass 320 Hz, gentle top cut at 7 kHz) and quiet (-11 dB).
+      // A small squeaky snail, per category from voice.json _fx (set with the sliders in tools/voice-editor.html): pitch up in semitones (also faster), a random spread around it, high-pass (thin), low-pass (soft), volume in dB. Defaults: +4.5 st, spread 1.5 st, 320 Hz, 7 kHz, -11 dB.
+      const f = Object.assign({ pitch: 4.5, vary: 1.5, vol: -11, hp: 320, lp: 7000 }, vFx[kind]);
       const s = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
-      s.buffer = b; s.playbackRate.value = 1.3 + Math.random() * 0.12; hp.type = 'highpass'; hp.frequency.value = 320; hp.Q.value = 0.6; lp.type = 'lowpass'; lp.frequency.value = 7000; lp.Q.value = 0.5; g.gain.value = 0.28 * vol;
+      s.buffer = b; s.playbackRate.value = Math.pow(2, (f.pitch + (Math.random() - 0.5) * f.vary) / 12); hp.type = 'highpass'; hp.frequency.value = f.hp; hp.Q.value = 0.6; lp.type = 'lowpass'; lp.frequency.value = Math.min(f.lp, 20000); lp.Q.value = 0.5; g.gain.value = Math.pow(10, f.vol / 20) * vol;
       s.connect(hp); hp.connect(lp); lp.connect(g); g.connect(sfxBus); s.start(); vSrc = s; s.onended = () => { if (vSrc === s) vSrc = null; };
     },
     warm() { if (!ctx) return; for (const k in vRaw) vRaw[k].forEach((_, i) => vGet(k, i)); }, // decode everything once audio is unlocked
