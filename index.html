@@ -85,7 +85,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #257 2026-12-04 17:08</div>
+<div id="build">build #258 2026-12-04 17:21</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -2538,7 +2538,7 @@ function fail() {
   if (Board.watching()) { Board.watchStop(); return; }
   const pct = progressPct(), t = tRun, furthest = pct > reach; if (furthest) { reach = pct; store.set(RK, reach); }
   $('flash').style.opacity = .3; setTimeout(() => $('flash').style.opacity = 0, 120);
-  Sfx.splat(); Voice.play('fall'); toStart(true);
+  /* the thump (Sfx.splat) removed, Jeffry 2026-12-04 */ Voice.play('fall'); toStart(true);
   showMsg('<b>' + pct + '%</b><br>' + t.toFixed(1) + 's' + (best ? '' : furthest ? '  ·  furthest yet' : '  ·  furthest ' + reach + '%') + '<br>Touch to go again'); hud();
 }
 let loopFly = false, loopFloor = -1e9, cannonT = null; const G0 = P.g, MAXV0 = P.maxvel; let loopG = 0.4; // after a cannon shot the clock waits until you touch a ramp, and gravity is lighter on the way back (the flight is free: you steer it yourself)
@@ -2887,7 +2887,11 @@ function resize() {
   renderer.setSize(w, h); camera.aspect = w / h; blurRT.setSize(1, 1); blurDirty = true;
   baseFov = Math.max(55, Math.min(100, 2 * Math.atan(Math.tan(50 * Math.PI / 180) / camera.aspect) * 180 / Math.PI));
 }
-addEventListener('resize', resize); resize();
+// Dragging a window edge fires dozens of resize events a second: each one reallocated the multisampled speed-effect target (lag while resizing), and the slow frames
+// made the adaptive resolution step down for good (on a 60 Hz screen frames never drop under 13 ms, so it never stepped back up). Now: stretch the canvas at once (cheap),
+// reallocate once the drag has paused for 150 ms, and pause the adaptive measurement for 2 s around it.
+let rzT = 0;
+addEventListener('resize', () => { const c = renderer.domElement; c.style.width = innerWidth + 'px'; c.style.height = innerHeight + 'px'; adaptT = performance.now() + 2000; clearTimeout(rzT); rzT = setTimeout(() => { resize(); adaptMs = 16.7; adaptN = 0; }, 150); }); resize();
 
 // ---------- Course flyover (page load only) ----------
 // Opens on the whole course framed to fit, holds, then swoops down to the follow camera. Fog and far plane are
@@ -2984,7 +2988,7 @@ function voiceFrame(dt) {
 let hudT = 0, progT = 0; const CAMQ = Q.get('cam') ? Q.get('cam').split(',').map(Number) : null;
 const SLOWMO = Math.max(0.02, Math.min(1, parseFloat(Q.get('slow')) || 1)); // ?slow=0.15 plays everything at 15 percent speed (to inspect animations)
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000) * SLOWMO; { const raw = now - last; if (ADAPT && raw < 100 && !document.hidden) adaptMs += (raw - adaptMs) * 0.06; if (ADAPT && now - adaptT > 400) { adaptT = now; /* adaptive resolution: if frames stay slow, draw fewer pixels (a visible stutter fix on weak GPUs); creep back up when there is headroom */ if (adaptMs > 22) { adaptN++; adaptOK = 0; } else if (adaptMs < 13) { adaptOK++; adaptN = 0; } else { adaptN = 0; adaptOK = 0; } if (adaptN >= 4 && PR_SCALE > 0.6) { PR_SCALE = Math.max(0.6, PR_SCALE * 0.85); adaptN = 0; resize(); } else if (adaptOK >= 25 && PR_SCALE < 1) { PR_SCALE = Math.min(1, PR_SCALE * 1.1); adaptOK = 0; resize(); } } } last = now;
+  const dt = Math.min(0.05, (now - last) / 1000) * SLOWMO; { const raw = now - last; if (ADAPT && raw < 100 && !document.hidden) adaptMs += (raw - adaptMs) * 0.06; if (ADAPT && now - adaptT > 400) { adaptT = now; /* adaptive resolution: if frames stay slow, draw fewer pixels (a visible stutter fix on weak GPUs); creep back up when there is headroom */ if (adaptMs > 22) { adaptN++; adaptOK = 0; } else if (adaptMs < 13) { adaptOK++; adaptN = 0; } else if (adaptMs < 18) { adaptOK += 0.6; adaptN = 0; } else { adaptN = 0; adaptOK = 0; } /* 13-18 ms is a 60 Hz screen at full speed: climb back too, slower (about 17 s per step; it used to need under 13 ms, so a 60 Hz screen never climbed back) */ if (adaptN >= 4 && PR_SCALE > 0.6) { PR_SCALE = Math.max(0.6, PR_SCALE * 0.85); adaptN = 0; resize(); } else if (adaptOK >= 25 && PR_SCALE < 1) { PR_SCALE = Math.min(1, PR_SCALE * 1.1); adaptOK = 0; resize(); } } } last = now;
   joyFrame(dt); rocketHud(now);
   if (globalThis.EDIT && EDIT.active) { EDIT.frame(dt, now); requestAnimationFrame(frame); return; } // editor mode: free camera, no physics
   if (state === 'run' && mat.wait) { acc = 0; prevPos.copy(pos); } // the press frame itself: the arrival starts next frame
