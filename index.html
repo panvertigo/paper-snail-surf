@@ -55,7 +55,6 @@ canvas{display:block;touch-action:none}
 #settings .row{display:flex;gap:6px}
 #settings .row button{flex:1;padding:8px 0;border:0;border-radius:8px;background:#ffffff22;color:#fff;font-size:13px}
 #settings .row button.on{background:#3fc1c9;color:#000}
-#settings #lvl{flex-wrap:wrap}#settings #lvl button{flex:1 1 30%;padding:6px 2px;font-size:12px}
 #settings input{width:100%}
 #flow{position:fixed;left:50%;top:38px;transform:translateX(-50%);width:210px;text-align:center;pointer-events:none;opacity:0;transition:opacity .4s;text-shadow:0 1px 4px #000a}
 #flow.on{opacity:1}
@@ -76,7 +75,7 @@ canvas{display:block;touch-action:none}
 </head>
 <body>
 <div id="timer">0.00</div>
-<div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div><div id="build">build #267 2026-12-04 20:59</div></div>
+<div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div><div id="build">build #268 2026-12-04 21:01</div></div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -87,14 +86,11 @@ canvas{display:block;touch-action:none}
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
   <label>Level</label>
-  <div class="row" id="lvl"><button data-f="intro">Intro<br>the Transit</button><button data-f="undertow">Undertow<br>the deep</button><button data-f="lanterns">Lantern<br>rise</button><button data-f="ink">Ink<br>the well</button><button data-l="5">Grand<br>descent</button></div>
-  <div class="row" id="diff" hidden><button data-f="ink">Normal</button><button data-f="ink-hard">Hard</button><button data-f="ink-brutal">Brutal</button></div>
+  <select id="courses" style="width:100%;padding:6px;border-radius:8px;background:#ffffff22;color:#fff;border:0"></select>
   <label>Swipe sensitivity <span id="sv"></span></label>
   <input id="sens" type="range" min="4" max="30" step="1">
   <label>Swipe acceleration <span id="sav"></span></label>
   <input id="sacc" type="range" min="0" max="300" step="10">
-  <label>More courses (shared and saved)</label>
-  <select id="courses" style="width:100%;padding:6px;border-radius:8px;background:#ffffff22;color:#fff;border:0"><option value="">Choose a course...</option></select>
   <label>Music <span id="musv"></span></label>
   <input id="mus" type="range" min="0" max="100" step="5">
   <label>Sound effects <span id="sfxv"></span></label>
@@ -2805,24 +2801,16 @@ function syncSettings() {
   $('mus').value = Math.round(musicVol * 100); $('musv').textContent = Math.round(musicVol * 100) + '%';
   $('sfx').value = Math.round(sfxVol * 100); $('sfxv').textContent = Math.round(sfxVol * 100) + '%';
 }
-document.querySelectorAll('#lvl button').forEach(b => { const f = b.dataset.f, c = globalThis.SURF_COURSE || ''; b.classList.toggle('on', f ? c === 'f_' + f || c.startsWith('f_' + f + '-') : +b.dataset.l === LEVEL && !c); });
-{ const c = globalThis.SURF_COURSE || ''; $('diff').hidden = !/^f_ink(-|$)/.test(c); document.querySelectorAll('#diff button').forEach(b => b.classList.toggle('on', c === 'f_' + b.dataset.f)); } // difficulty: the Ink comes in three files, each with its own times and ghosts
-// one listener for the whole level row (so a tap anywhere on a button, including its text, works), with feedback on screen
-for (const id of ['lvl', 'diff']) $(id).addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
-  const f = b.dataset.f, name = b.textContent.replace(/\s+/g, ' ').trim();
-  try {
-    if (f ? globalThis.SURF_COURSE === 'f_' + f : (+b.dataset.l === LEVEL && !globalThis.SURF_COURSE)) { $('settings').hidden = true; return; } // already on this level
-    $('msg').textContent = 'Loading ' + name + '...'; $('msg').style.opacity = 1;
-    if (f) location.hash = 'file-' + f; else { store.set('surf_level', b.dataset.l); location.hash = 'level-' + b.dataset.l; }
-    setTimeout(() => location.reload(), 30);
-  } catch (err) { $('msg').textContent = 'Could not open that level: ' + err.message; }
-});
 { // courses menu: my saved courses (this browser) and the shared ones listed in levels/index.json
   const sel = $('courses'), add = (label, items) => { if (!items.length) return; const g = document.createElement('optgroup'); g.label = label; for (const it of items) { const o = document.createElement('option'); o.value = it.v; o.textContent = it.t; g.appendChild(o); } sel.appendChild(g); };
+  // one menu for every level (Jeffry 2026-12-04: the level buttons and the Ink difficulty row duplicated it): the levels from levels/index.json plus the built-in Grand descent, then my saved courses
+  const lv = document.createElement('optgroup'); lv.label = 'Levels'; sel.appendChild(lv);
+  const here = () => location.hash.slice(1) || (!globalThis.SURF_COURSE && LEVEL === 5 ? 'level-5' : '');
+  const opt = (v, t, before) => { const o = document.createElement('option'); o.value = v; o.textContent = t; lv.insertBefore(o, before || null); return o; };
+  const gd = opt('level-5', 'Grand descent');
   try { add('My courses', Courses.list().map(c => ({ v: 'course-' + c.id, t: c.name }))); } catch (e) {}
-  try { Courses.index().then(list => add('Shared courses', list.map(c => ({ v: 'file-' + c.file, t: c.name + (c.author ? ' (' + c.author + ')' : '') })))).then(() => { sel.value = location.hash.slice(1); }); } catch (e) {}
-  sel.onchange = () => { if (sel.value) { location.hash = sel.value; location.reload(); } }; sel.value = location.hash.slice(1);
+  try { Courses.index().then(list => { list.forEach(c => opt('file-' + c.file, c.author === 'Paper Snail Surf' ? c.name : c.name + ' (' + c.author + ')', gd)); sel.value = here(); }); } catch (e) {}
+  sel.onchange = () => { if (!sel.value) return; $('msg').textContent = 'Loading...'; if (sel.value === 'level-5') store.set('surf_level', 5); location.hash = sel.value; setTimeout(() => location.reload(), 30); }; sel.value = here();
   $('toedit').onclick = () => { location.hash = 'edit'; location.reload(); }; if (navigator.maxTouchPoints > 0) $('toedit').style.display = 'none'; // the editor is desktop only
 }
 $('sacc').oninput = e => { accAmt = e.target.value / 100; store.set('surf_acc', accAmt); syncSettings(); };
