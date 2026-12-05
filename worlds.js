@@ -522,6 +522,13 @@ WORLDS.park = function () {
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexA(), color: c, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); glow.scale.setScalar(R.R * 4.2);
       grp.add(ring, inner, glow); grp.position.set(R.x, R.y, R.z); grp.lookAt(R.x + R.nx, R.y + R.ny, R.z + R.nz); addObj(grp); portalFx.push({ grp, inner, ring }); }
   }
+  { // a dotted trail up the crown face to each lip portal, in the colour of the line it leads to (no words: follow the dots over the lip)
+    const P = [], C = [], col = new THREE.Color();
+    for (const q of stageMeta.portals || []) { if (q.lip === undefined || !ramps[q.lip]) continue; const r = ramps[q.lip]; col.set(PARK_LINE_COL[q.to] ?? 0xffffff);
+      for (let f = 0; f <= 1; f += 0.045 + 0.02 * rn()) { const u = r.L * (0.3 + 0.2 * f), v = r.side * r.W * (0.55 - 0.55 * f * f), c = ridgeAt(r, u), rt = rightOf(r.h0 + r.k * u); P.push(c[0] + rt[0] * v, r.oy + zOf(r, u) + r.H * (1 - Math.abs(v) / r.W) + 30, c[1] + rt[2] * v); C.push(col.r, col.g, col.b); } }
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(P, 3)).setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 150, map: glowTexA(), vertexColors: true, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: false })); pts.frustumCulled = false; pts.renderOrder = 3; addObj(pts);
+  }
   { // stars for the night half of the cycle
     const items = []; for (let k = 0; k < 600; k++) { const an = rn() * 6.2832, el = Math.pow(rn(), 0.8) * 1.45 + 0.03, D = 150000; items.push({ p: [Math.cos(an) * Math.cos(el) * D, Math.sin(el) * D, Math.sin(an) * Math.cos(el) * D], a: [rn.in(90, 220) * (rn() < 0.05 ? 2.4 : 1), rn.in(0, 6.28), 0, 0], c: rn.pick([0xfff4e0, 0xd8e8ff, 0xffe0f0]) }); }
     uni.push(swarm(new THREE.OctahedronGeometry(1, 0), items, 'w = cameraPosition + aPos; v *= aArg.x; al = smoothstep(0.55, 0.8, prog) * (0.65 + 0.35 * sin(t * 1.3 + aArg.y * 5.0));', { transparent: true, fogReach: 40, order: -20 }));
