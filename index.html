@@ -85,7 +85,7 @@ canvas{display:block;touch-action:none}
 <div id="toast"></div>
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
-<div id="build">build #260 2026-12-04 17:32</div>
+<div id="build">build #261 2026-12-04 20:32</div>
 <button class="btn" id="gear">⚙</button>
 <button class="btn" id="restart">↺</button>
 <div id="settings" hidden>
@@ -2995,8 +2995,7 @@ function sfxFrame(dt) {
   };
   gates.forEach((g, i) => test(g, g.x, g.y, g.z, 0, 0, 0, Math.max(1800, g.R * 1.6 + 600)));
   walls.forEach(w => test(w, w.x, w.y, w.z, 0, 0, 0, Math.max(1800, Math.max(w.hx, w.hy) * 1.4 + 600)));
-  for (const o of npcs.racers) { if (!o.g.visible) continue; const p = o.g.position, pv = o._pv || (o._pv = p.clone()); const k = 1 / Math.max(dt, 1e-3);
-    test(o, p.x, p.y, p.z, (p.x - pv.x) * k, (p.y - pv.y) * k, (p.z - pv.z) * k, 1400); pv.copy(p); }
+  /* no pass-by for ghosts or other snails (Jeffry 2026-12-04) */
 }
 function voiceFrame(dt) {
   if (VO.st !== state) { if (state === 'run' && VO.st === 'ready' && !loopFly) { Voice.play('start'); VO.touched = false; VO.air = 0; VO.airSaid = true; VO.fast = false; VO.fly = 0; VO.lo = 0; VO.surgeT = -9; } VO.st = state; }
