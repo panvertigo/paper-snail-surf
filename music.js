@@ -272,9 +272,10 @@
     // A whoosh as you fly close past something (a gate, a frame, another snail). k: 0 far to 1 grazing, pan: -1 left to 1 right, lead: seconds until the closest point (the swell peaks there).
     passby(k, pan, lead = 0.15) {
       if (!ok()) return; const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null, top = t + Math.max(0.06, lead), end = top + 0.32;
-      s.buffer = noiseBuf(); s.loop = true; s.playbackRate.value = 0.85 + Math.random() * 0.3; f.type = 'bandpass'; f.Q.value = 1.1;
-      f.frequency.setValueAtTime(600, t); f.frequency.exponentialRampToValueAtTime(2400 + 1400 * k, top); f.frequency.exponentialRampToValueAtTime(450, end);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.04 + 0.14 * k, top); g.gain.exponentialRampToValueAtTime(0.0001, end);
+      s.buffer = noiseBuf(); s.loop = true; s.playbackRate.value = 0.85 + Math.random() * 0.3; f.type = 'bandpass'; f.Q.value = 1.4;
+      /* Jeffry 2026-12-04: was too loud and bassy; now barely there, high band only (about -17 dB, nothing under 1.5 kHz) */
+      f.frequency.setValueAtTime(2000, t); f.frequency.exponentialRampToValueAtTime(4200 + 1800 * k, top); f.frequency.exponentialRampToValueAtTime(1600, end);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.006 + 0.02 * k, top); g.gain.exponentialRampToValueAtTime(0.0001, end);
       s.connect(f); f.connect(g); if (p) { p.pan.setValueAtTime(clamp(pan * 0.4, -1, 1), t); p.pan.linearRampToValueAtTime(clamp(pan, -1, 1), end); g.connect(p); p.connect(sfxBus); } else g.connect(sfxBus);
       s.start(t); s.stop(end + 0.05);
     },
