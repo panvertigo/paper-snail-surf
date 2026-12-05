@@ -69,7 +69,14 @@ canvas{display:block;touch-action:none}
 #rkthint[hidden]{display:none}
 #lifebtn{position:fixed;left:6px;bottom:72px;width:40px;height:84px;padding:0;border:0;background:none;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 #lifebtn i{position:absolute;left:10px;bottom:0;width:3px;height:100%;border-radius:2px;background:#ffffff4d;overflow:hidden;box-shadow:0 1px 3px #0006;opacity:0;transition:opacity .5s}
-#lifebtn.intro i,#lifebtn.lit i{opacity:1;transition:opacity .08s} /* hidden until touched (Jeffry 2026-12-05): it flashes up under the finger, fades out after */
+#lifebtn.intro i,#lifebtn.lit i{opacity:1;transition:opacity .08s}
+#uibtn{position:fixed;left:6px;bottom:166px;width:40px;height:48px;padding:0;border:0;background:none;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+#uibtn i{position:absolute;left:10px;bottom:6px;width:3px;height:36px;border-radius:2px;background:#ffffff4d;box-shadow:0 1px 3px #0006;opacity:0;transition:opacity .5s}
+#uibtn.intro i,#uibtn.lit i{opacity:1;transition:opacity .08s}
+#uibtn.intro i{outline:2px dotted #ffffffd0;outline-offset:5px}
+.tag{display:none;position:absolute;left:24px;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:11px;font-weight:600;color:#fff;opacity:.9;text-shadow:0 1px 4px #000c;pointer-events:none}
+.intro .tag{display:block} /* first time only: what the thin bar does */
+body.noui #timer,body.noui #tl,body.noui #build,body.noui #board,body.noui #lb,body.noui #flow,body.noui #toast,body.noui #speed,body.noui #rkt,body.noui #rkthint,body.noui #gear,body.noui #settings,body.noui #msg{visibility:hidden!important} /* UI hidden by the bar above reset; that bar and reset still work */ /* hidden until touched (Jeffry 2026-12-05): it flashes up under the finger, fades out after */
 #lifebtn i b{position:absolute;left:0;right:0;bottom:0;height:0;background:#ff8a8a}
 #lifebtn.intro i{outline:2px dotted #ffffffd0;outline-offset:5px}
 #build{position:fixed;right:12px;top:8px;line-height:40px;text-align:right;font-size:11px;opacity:.6;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000a}
@@ -84,7 +91,7 @@ canvas{display:block;touch-action:none}
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">build #289 2026-12-05 18:36</div>
+<div id="build">build #290 2026-12-05 18:37</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -93,7 +100,8 @@ canvas{display:block;touch-action:none}
 <div id="rkt"><i></i><span></span></div>
 <div id="rkthint" hidden></div>
 <button class="btn" id="gear">Settings</button>
-<button id="lifebtn" aria-label="Reset (hold or double tap)"><i><b></b></i></button>
+<button id="uibtn" aria-label="Hide or show the UI"><i></i><span class="tag">Tap: hide UI</span></button>
+<button id="lifebtn" aria-label="Reset (hold or double tap)"><i><b></b></i><span class="tag">Hold or double tap: reset</span></button>
 <div id="settings" hidden>
   <label>Level</label>
   <select id="courses" style="width:100%;padding:6px;border-radius:8px;background:#ffffff22;color:#fff;border:0"></select>
@@ -2858,6 +2866,15 @@ var Board = (() => { /* var: toStart() may run before this line on load */
 Board.line(); Board.load();
 
 // ---------- UI ----------
+{ // hide the UI: the short bar above reset. One tap hides everything (it stays hidden, also after a reload), another brings it back. Invisible until touched; labelled with a dotted outline until first use.
+  const el = $('uibtn'); let litT = 0;
+  if (!store.get('surf_ui_used')) el.classList.add('intro');
+  const set = on => { document.body.classList.toggle('noui', on); store.set('surf_noui', on ? '1' : '0'); };
+  set(store.get('surf_noui') === '1');
+  el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('lit'); clearTimeout(litT); set(!document.body.classList.contains('noui')); store.set('surf_ui_used', '1'); el.classList.remove('intro'); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, e => { e.stopPropagation(); clearTimeout(litT); litT = setTimeout(() => el.classList.remove('lit'), 450); });
+  el.addEventListener('click', e => e.stopPropagation()); el.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+}
 { // reset: the thin bar above the boost gauge. Hold 1.3 s or double tap it (Jeffry 2026-12-05; replaced the top-right button). Dotted outline until it has been used once.
   const el = $('lifebtn'), fill = el.querySelector('b'); let t0 = 0, raf = 0, lastTap = -1e9;
   if (!store.get('surf_life_used')) el.classList.add('intro');
