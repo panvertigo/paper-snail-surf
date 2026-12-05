@@ -32,6 +32,13 @@ function resolveRings(stage) {
   stage.pieces.forEach(p => { if (p.onRings) { p.rings = (p.rings || []).filter(q => !q._on).concat(p.onRings.map(q => Object.assign(ringOn(G, q.on[0], uOf(q), q.on[2], { up: q.up, ring: { kind: q.kind, min: q.min, boost: q.boost, R: q.R } }), { _on: 1 }))); } });
 }
 const meta = { name: 'Skate Park', author: 'Paper Snail Surf', pull: 0.3, fall: 0 };
+// the look (cosmetic; the lab ignores it): worlds.js WORLDS.park, a sunset -> night -> sunset sky on a 7 minute clock, pink landing lights
+const LOOK = { scenery: 'park', music: 'chicago', guide: 0xffd6ec, frameColor: 0xfff27a, dayCycle: 420, palette: [
+  { t: 0, top: 0x3a4fb0, mid: 0xff9a6a, bot: 0xffd27a, gnd: 0x7a4a6a },
+  { t: 0.33, top: 0x4a2f8a, mid: 0xff5f8a, bot: 0xffa060, gnd: 0x5a2a5a },
+  { t: 0.66, top: 0x241c5c, mid: 0x8a3a9a, bot: 0xff7a7a, gnd: 0x2a1a4a },
+  { t: 1, top: 0x0e1236, mid: 0x2c2c70, bot: 0x6a4a9a, gnd: 0x161034 } ] };
+const LINE_HUE = [0.92, 0.07, 0.47, 0.75];
 
 function oval(o = {}) {
   const p = Object.assign({ deck: 7000, R: 11000, RB: 10100, latB: 0, chA: 33000, lgA: 300, ldA: -350, g2A: 300, d2A: 0, minA: 7500, lA: 26000, sA: -1.0, gA: 15000, dBc: -5500, rB: 7000, chB: 18500, minB: 7600, roB: 6000, cyn: 14000, lB: 24000, sB: -1.3, gB: 13000, dAc: 0, d2A: 500 }, o);
@@ -120,7 +127,8 @@ function park(stage, branches) {
   const a = G.ramps[1]; pcs[0].at = [Math.round(a.sx), Math.round(a.oy), Math.round(a.sz), Math.round(a.h0 * 180 / Math.PI * 1000) / 1000]; delete pcs[0].gap; delete pcs[0].drop;
   const lines = [{ name: 'The Plunge', a: 0, b: 4, next: [1], v: 2700, vmax: 3300 }, { name: 'The Canyon', a: 5, b: 9, next: [0], v: 3300, vmax: 3600 }], portals = [];
   for (const B of branches) { const a0 = pcs.length; pcs.push(...B.pcs); lines.push({ name: B.name, a: a0, b: pcs.length - 1, next: [], v: B.spawn.v, spawn: B.spawn, lip: B.lip }); portals.push(portalAfter(B.F, B.portalT ?? 0.5, B.to)); }
-  const out = Object.assign({}, meta, { free: true, back: 999, ahead: 999, look: 12, pieces: pcs, lines, dsts: [], portals });
+  const out = Object.assign({}, meta, LOOK, { free: true, back: 999, ahead: 999, look: 12, pieces: pcs, lines, dsts: [], portals });
+  lines.forEach((l, k) => { pcs[l.a].hue = LINE_HUE[k]; });
   const P = build(out), ML = lab(stage, { quiet: true }), arr = [arrival(ML, 1), arrival(ML, 6)].concat(branches.map(B => B.spawn));
   lines.forEach((l, k) => { if (!l.lip) return; const r = P.ramps[l.lip], u = r.L / 2, c = P.ridgeAt(r, u), hh = r.h0 + r.k * u, rt = P.rightOf(hh), o = -r.side, y = r.oy + P.zOf(r, u) + r.H + 600, x = c[0] + rt[0] * o * 900, z = c[1] + rt[2] * o * 900, d = P.rightOf(hh + Math.PI / 2);
     portals.push({ b: [x - 1100, y - 800, z - 1100, x + 1100, y + 900, z + 1100].map(Math.round), to: k, ring: { x: Math.round(x), y: Math.round(y), z: Math.round(z), nx: +(-Math.sin(hh)).toFixed(3), ny: 0, nz: +(-Math.cos(hh)).toFixed(3), R: 1000 }, lip: l.lip }); delete l.lip; });

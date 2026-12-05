@@ -78,7 +78,7 @@ canvas{display:block;touch-action:none}
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">build #282 2026-12-05 17:33</div>
+<div id="build">build #283 2026-12-05 17:41</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -122,7 +122,7 @@ canvas{display:block;touch-action:none}
 <script src="racers.js"></script>
 <script src="courses.js?v=4"></script>
 <script src="solver.js?v=2"></script>
-<script src="worlds.js?v=6"></script>
+<script src="worlds.js?v=7"></script>
 <script>
 try { globalThis.SURF_LEVEL = globalThis.SURF_LEVEL || +((location.hash.match(/^#level-(\d)$/) || [])[1]) || +localStorage.getItem('surf_level') || 1; } catch (e) { globalThis.SURF_LEVEL = globalThis.SURF_LEVEL || 1; }
 class V { constructor() { this.x = this.y = this.z = 0; } set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; } }
@@ -1700,7 +1700,7 @@ function buildScene() { // (re)builds every course-dependent mesh from ramps / r
     const Pt = (r, u, v, y) => { const q = ridgeAt(r, u), rt = rightOf(r.h0 + r.k * u); return [q[0] + rt[0] * v, r.oy + zOf(r, u) + y, q[1] + rt[2] * v]; };
     for (const r of ramps) {
       const mq = stageMeta.scenery === 'mains', hu = mq ? 0.66 + ((r.sec * 0.043) % 0.12) : (r.hue ?? (0.55 + r.sec * 0.037) % 1); // the Transit: periwinkle to lilac ramps that sit against the rose sky
-      c.setHSL(hu, mq ? 0.5 : 0.45, mq ? 0.76 : 0.8); capC.setHSL(hu, 0.4, 0.45);
+      const pk = stageMeta.scenery === 'park'; c.setHSL(hu, mq ? 0.5 : pk ? 0.78 : 0.45, mq ? 0.76 : pk ? 0.7 : 0.8); capC.setHSL(hu, pk ? 0.6 : 0.4, 0.45); /* the skate park: each line its own strong colour */
       if (r.tube) { // tube piece: the band you ride the inside of; rims a shade darker
         const Tb = r.tube, nt = Math.max(12, Math.ceil(Tb.sweep * Tb.R / 120)), nw = 8, rim = new THREE.Color();
         const Q = (t, w) => { const a = Tb.th0 + t, ca = Math.cos(a), sa = Math.sin(a), q = Tb.shift(t) + w;
@@ -3129,11 +3129,11 @@ function frame(now) {
     icPos.set(folPos.x + sx * intro.bx * r - sz * intro.bz * r, folPos.y + intro.by * r, folPos.z + sz * intro.bx * r + sx * intro.bz * r);
     icLook.set(rp.x + fx * CAM_AHEAD * 0.6, rp.y + 900 + 2600 * r, rp.z + fz * CAM_AHEAD * 0.6).lerp(folLook, e * e);
     camera.position.copy(icPos); camera.lookAt(icLook); camera.rotateZ(intro.roll * r * r);
-    { const mn = stageMeta.scenery === 'mains', hm = stageMeta.scenery === 'home'; scene.fog.far = mn ? 62000 : hm ? 260000 : FOG_FAR; scene.fog.near = mn ? 7000 : hm ? 30000 : 6000; camera.far = hm ? 320000 : CAM_FAR; } /* home: a closed room, its far walls must show */
+    { const mn = stageMeta.scenery === 'mains', hm = stageMeta.scenery === 'home', pk = stageMeta.scenery === 'park'; scene.fog.far = mn ? 62000 : hm ? 260000 : pk ? 210000 : FOG_FAR; scene.fog.near = mn ? 7000 : hm ? 30000 : pk ? 22000 : 6000; camera.far = hm ? 320000 : pk ? 220000 : CAM_FAR; } /* home: a closed room, its far walls must show */
     if (a >= 1) { intro.on = false; showMsg(START_MSG); }
   } else {
     camera.position.copy(folPos); camera.lookAt(folLook); if (CAMQ) { camera.position.set(CAMQ[0], CAMQ[1], CAMQ[2]); camera.lookAt(CAMQ[3], CAMQ[4], CAMQ[5]); } // ?cam=x,y,z,lookx,looky,lookz: a fixed debug camera (map checks)
-    { const mn = stageMeta.scenery === 'mains', hm = stageMeta.scenery === 'home'; scene.fog.far = mn ? 62000 : hm ? 260000 : FOG_FAR; scene.fog.near = mn ? 7000 : hm ? 30000 : 6000; camera.far = hm ? 320000 : CAM_FAR; } /* home: a closed room, its far walls must show */
+    { const mn = stageMeta.scenery === 'mains', hm = stageMeta.scenery === 'home', pk = stageMeta.scenery === 'park'; scene.fog.far = mn ? 62000 : hm ? 260000 : pk ? 210000 : FOG_FAR; scene.fog.near = mn ? 7000 : hm ? 30000 : pk ? 22000 : 6000; camera.far = hm ? 320000 : pk ? 220000 : CAM_FAR; } /* home: a closed room, its far walls must show */
   }
   fovKick += (Math.max(0, Math.min(1, (speed - 500) / 2500)) * 24 - fovKick) * (1 - Math.exp(-dt * 3)); // FOV widens with speed
   { gS += (gOf(speed) * fxAmt - gS) * (1 - Math.exp(-dt * 1.2)); camera.fov = baseFov + fovOff + (intro.on ? intro.fov * intro.k : 0) + fovKick + warpK * 13 + gS * 9; } camera.updateProjectionMatrix(); // warpK: the extra zoom-out at top speed. No roll, shake or wobble from the g-force look: the view stays steady

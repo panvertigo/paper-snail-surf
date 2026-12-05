@@ -442,3 +442,97 @@ WORLDS.vortex = function () {
   uni.push(swarm(new THREE.OctahedronGeometry(1, 0), motes, 'vec3 box = vec3(9000.0, 6000.0, 9000.0); w = cameraPosition + mod(aPos - cameraPosition + vec3(0.0, t * 60.0, 0.0), box) - box * 0.5 + vec3(0.0, -500.0, 0.0); v *= aArg.x; al = 0.85;', { transparent: true }));
   return { update(dt) { feed(uni, dt); lakeU.t.value += dt; lakeU.fog.value.copy(scene.fog.color); } };
 };
+
+// ================= SKATE PARK (levels/park.json, free roam): two painted towers in a sunset cloud sea; each crown's U-turn carves round a tower top =================
+// Every ramp has a steel coping rail on its lip. Lines are colour coded (ramps, portals): Plunge pink, Canyon orange, Flow teal, The Yard lilac. The sky cycles sunset -> night -> sunset (freeDay in index.html).
+const PARK_LINE_COL = [0xff6fb5, 0xffa24a, 0x4fe3d0, 0xb48cff];
+function mergeGeos(list) { // non-indexed geometries with a 'color' attribute -> one
+  const P = [], C = []; for (const g0 of list) { const g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position.array, c = g.attributes.color ? g.attributes.color.array : null; for (let i = 0; i < p.length; i++) { P.push(p[i]); C.push(c ? c[i] : 1); } }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(P, 3)).setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+}
+function tint(geo, hex) { const c = new THREE.Color(hex), p = geo.attributes.position, a = new Float32Array(p.count * 3), sh = geo.attributes.color; for (let i = 0; i < p.count; i++) { const k = sh ? sh.getX(i) : 1; a.set([c.r * k, c.g * k, c.b * k], i * 3); } geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; }
+WORLDS.park = function () {
+  const rn = seeded(9061), L = courseLine(), thin = LITE ? 0.5 : 1, uni = [], lines = stageMeta.lines || [];
+  let lo = 1e9; for (const q of L.pts) lo = Math.min(lo, q.y);
+  const seaY = lo - 7000;
+  { // coping: a round steel rail along every ramp's lip (its ridge), one mesh
+    const P = [], N = [], seg = 6, rad = 42;
+    ramps.forEach(r => { if (r.tube) return; const n = Math.max(2, Math.ceil(r.L / 450)), ring = [];
+      for (let j = 0; j <= n; j++) { const u = r.L * j / n, c = ridgeAt(r, u), h = r.h0 + r.k * u, rt = rightOf(h), y = r.oy + zOf(r, u) + r.H + 12, R = [];
+        for (let k = 0; k < seg; k++) { const a = k / seg * 6.2832, ox = Math.cos(a) * rad, oy = Math.sin(a) * rad; R.push([c[0] + rt[0] * ox, y + oy, c[1] + rt[2] * ox, rt[0] * Math.cos(a), Math.sin(a), rt[2] * Math.cos(a)]); } ring.push(R); }
+      for (let j = 0; j < n; j++) for (let k = 0; k < seg; k++) { const a = ring[j][k], b = ring[j][(k + 1) % seg], c = ring[j + 1][(k + 1) % seg], d = ring[j + 1][k]; for (const q of [a, b, c, a, c, d]) { P.push(q[0], q[1], q[2]); N.push(q[3], q[4], q[5]); } } });
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(P, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xe9eef7, emissive: 0x4a4060 })); m.frustumCulled = false; addObj(m);
+  }
+  const towers = [];
+  { // the two towers: the crown U-turns (arcs of 180 degrees) wrap round them. Painted concrete with uneven spray bands that drip, a neon rim and a beacon on top
+    const BAND = [0xff6fb5, 0x4fe3d0, 0xffd36a, 0xb48cff, 0xff8a52];
+    ramps.forEach((r, i) => { if (!r.k || Math.abs(r.k * r.L) < 2.8) return; // a U-turn
+      const top = Math.min(r.oy, r.ey) - 500, rT = r.Rc - r.W - 3200, rB = rT * 1.32, Hh = top - (seaY - 9000), geo = new THREE.CylinderGeometry(rT, rB, Hh, 48, 40, true).translate(0, -Hh / 2, 0);
+      const p = geo.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color(), base = new THREE.Color(0xf4e6e0), bands = [];
+      for (let y = -rn.in(1500, 4000); y > -Hh; y -= rn() < 0.3 ? rn.in(900, 2200) : rn.in(4000, 13000)) bands.push({ y, h: rn.in(500, 2600), c: new THREE.Color(rn.pick(BAND)), d: rn.in(200, 1400), f: 3 + (rn() * 9 | 0) });
+      for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), a = Math.atan2(z, x); c.copy(base).multiplyScalar(0.82 + 0.18 * Math.max(0, Math.cos(a - 0.6)));
+        for (const b of bands) { const drip = b.d * Math.max(0, Math.sin(a * b.f + b.y)) ** 6; if (y < b.y && y > b.y - b.h - drip) { c.lerp(b.c, 0.85); break; } } col.set([c.r, c.g, c.b], k * 3); }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const t = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true })); t.position.set(r.cx, top, r.cz); addObj(t);
+      const cap = new THREE.Mesh(new THREE.CircleGeometry(rT, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xb8a4b4 })); cap.position.set(r.cx, top + 2, r.cz); addObj(cap);
+      const neon = new THREE.Mesh(new THREE.TorusGeometry(rT, 110, 8, 72).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: PARK_LINE_COL[i < 5 ? 0 : 1], fog: false })); neon.position.set(r.cx, top + 60, r.cz); addObj(neon);
+      const beacon = glowSprite(PARK_LINE_COL[i < 5 ? 0 : 1], 16000, 0.7); beacon.position.set(r.cx, top + 1800, r.cz);
+      towers.push({ x: r.cx, y: top, z: r.cz, r: rT, beacon, neon });
+    });
+  }
+  { // the cloud sea far below: lumpy opaque puffs, heaped unevenly, coloured by the sunset
+    const geo = shaded(new THREE.IcosahedronGeometry(1, LITE ? 0 : 1), (x, y, z) => 0.6 + 0.3 * Math.max(0, y + 0.3) + 0.1 * Math.max(0, -x)), items = [];
+    let cx = 0, cz = 0; for (const q of L.pts) { cx += q.x; cz += q.z; } cx /= L.pts.length; cz /= L.pts.length;
+    for (let k = 0; k < 420 * thin; k++) { const an = rn() * 6.2832, d = Math.sqrt(rn()) * 150000, x = cx + Math.cos(an) * d * 1.25, z = cz + Math.sin(an) * d, big = rn.in(5000, 14000) * (rn() < 0.1 ? 1.7 : 1);
+      for (let j = 0, n = 2 + (rn() * 5 | 0); j < n; j++) items.push({ p: [x + rn.in(-1.5, 1.5) * big, seaY - big * 0.15 + rn.in(-0.25, 0.12) * big, z + rn.in(-1.5, 1.5) * big], a: [big * rn.in(0.5, 1), rn.in(0.32, 0.55), rn.in(0, 6.28), rn.in(30, 120)], c: rn() < 0.6 ? 0xffdccf : rn.pick([0xffcfdc, 0xf0d6ff, 0xffe6c4]) }); }
+    uni.push(swarm(geo, items, 'v *= vec3(aArg.x, aArg.x * aArg.y * 0.62, aArg.x); w.x += sin(t * 0.05 + aArg.z) * aArg.w; vc *= mix(vec3(1.0), vec3(0.42, 0.36, 0.62), smoothstep(0.45, 0.95, prog));', { fogReach: 1.6 }));
+  }
+  { // floating palm islands: rock cones with a lawn and one to four palms, in loose clusters (some close to the lines, most far)
+    const rock = tint(shaded(new THREE.ConeGeometry(1, 1.6, 7, 2).rotateX(Math.PI).translate(0, -0.8, 0), (x, y) => 0.55 + 0.45 * (y + 1.6) / 1.6), 0x8a5a7a);
+    const lawn = tint(shaded(new THREE.CylinderGeometry(1.02, 1, 0.12, 7, 1).translate(0, 0.02, 0), () => 1), 0x6fbf8a);
+    const isle = mergeGeos([rock, lawn]);
+    const trunk = tint(shaded(new THREE.CylinderGeometry(0.035, 0.06, 1, 5, 6).translate(0, 0.5, 0), (x, y) => 0.7 + 0.3 * y), 0x7a5040), fr = [];
+    for (let k = 0; k < 7; k++) { const pl = new THREE.PlaneGeometry(0.62, 0.13, 4, 1).translate(0.31, 0, 0), pp = pl.attributes.position; for (let j = 0; j < pp.count; j++) { const x = pp.getX(j); pp.setY(j, pp.getY(j) * (1 - x * 0.9) - x * x * 0.55); } pl.rotateX(Math.PI / 2).rotateY(k / 7 * 6.2832 + rn.in(-0.2, 0.2)).translate(0, 1, 0); fr.push(tint(shaded(pl, () => 1), rn.pick([0x2f8a6a, 0x3aa070, 0x2a7a6a]))); }
+    const palm = mergeGeos([trunk].concat(fr)), I = [], Pm = [];
+    for (let k = 0; k < 34 * thin; k++) { const q = L.at(rn()), s = (rn() < 0.5 ? -1 : 1) * (rn() < 0.18 ? rn.in(7000, 15000) : rn.in(22000, 75000)), c = L.beside(q, s), y = q.y + rn.in(-9000, 4000), R = rn.in(1400, 4200) * (rn() < 0.12 ? 2 : 1);
+      if (!L.clear(c[0], y, c[1], R + 3500, R * 1.7 + 2500, 9000)) continue; I.push({ p: [c[0], y, c[1]], a: [R, rn.in(0, 6.28), 0, 0], c: 0xffffff });
+      for (let j = 0, n = 1 + (rn() * rn() * 4 | 0); j < n; j++) { const an = rn() * 6.2832, d = rn() * R * 0.6; Pm.push({ p: [c[0] + Math.cos(an) * d, y + R * 0.08, c[1] + Math.sin(an) * d], a: [R * rn.in(0.9, 1.6), rn.in(0, 6.28), rn.in(-0.35, 0.35), rn.in(0, 6.28)], c: 0xffffff }); } }
+    const spin = 'float c = cos(aArg.y), s = sin(aArg.y); v = vec3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c);';
+    const dusk = ' vc *= mix(vec3(1.0), vec3(0.4, 0.36, 0.6), smoothstep(0.45, 0.95, prog));';
+    uni.push(swarm(isle, I, 'v *= aArg.x; ' + spin + dusk, { fogReach: 1.3 }));
+    uni.push(swarm(palm, Pm, 'v.x += v.y * v.y * aArg.z + sin(t * 0.8 + aArg.w) * 0.02 * v.y * v.y; v *= aArg.x; ' + spin + dusk, { fogReach: 1.3 }));
+  }
+  { // string lights: bulbs on sagging wires from each tower rim out to a few islands and round the tower tops
+    const P = [], C = [], col = new THREE.Color(), BUL = [0xffc46a, 0xff8ab8, 0x8af0e0, 0xffe6a0];
+    const wire = (a, b, sag, gap) => { const d = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.max(2, Math.floor(d / gap)); for (let j = 0; j <= n; j++) { const f = j / n; col.set(rn.pick(BUL)); P.push(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - sag * 4 * f * (1 - f), a[2] + (b[2] - a[2]) * f); C.push(col.r, col.g, col.b); } };
+    for (const T of towers) { for (let k = 0; k < 140; k++) { const an = k / 140 * 6.2832; col.set(rn.pick(BUL)); P.push(T.x + Math.cos(an) * (T.r + 40), T.y + 220 + 60 * Math.sin(an * 7), T.z + Math.sin(an) * (T.r + 40)); C.push(col.r, col.g, col.b); }
+      for (let k = 0, n = 4 + (rn() * 3 | 0); k < n; k++) { const an = rn() * 6.2832, d = rn.in(26000, 52000), b = [T.x + Math.cos(an) * d, T.y - rn.in(4000, 16000), T.z + Math.sin(an) * d]; if (!L.clear(b[0], b[1], b[2], 3000, 3000, 3000)) continue; wire([T.x + Math.cos(an) * T.r, T.y - 300, T.z + Math.sin(an) * T.r], b, rn.in(3000, 9000), rn.in(420, 700)); } }
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(P, 3)).setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 230, map: glowTexA(), vertexColors: true, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: false })); pts.frustumCulled = false; addObj(pts);
+  }
+  const portalFx = [];
+  { // portals: a fat neon ring in the colour of the line it leads to, a swirl inside, sparks circling
+    const swirl = new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, col: { value: new THREE.Color() } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+      vertexShader: 'varying vec2 vU; void main(){ vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform float t; uniform vec3 col; varying vec2 vU; void main(){ float r = length(vU); if (r > 1.0) discard; float a = atan(vU.y, vU.x); float s = 0.5 + 0.5 * sin(a * 3.0 + r * 9.0 - t * 4.0); float k = smoothstep(1.0, 0.55, r) * (0.35 + 0.65 * s) * (0.55 + 0.45 * r); gl_FragColor = vec4(col * k, 1.0); }' });
+    for (const q of stageMeta.portals || []) { const R = q.ring; if (!R) continue; const c = PARK_LINE_COL[q.to] ?? 0xffffff, grp = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(R.R, R.R * 0.12, 12, 64), new THREE.MeshBasicMaterial({ color: c, fog: false }));
+      const inner = new THREE.Mesh(new THREE.CircleGeometry(R.R * 0.95, 48), swirl.clone()); inner.material.uniforms.col.value.set(c);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexA(), color: c, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); glow.scale.setScalar(R.R * 4.2);
+      grp.add(ring, inner, glow); grp.position.set(R.x, R.y, R.z); grp.lookAt(R.x + R.nx, R.y + R.ny, R.z + R.nz); addObj(grp); portalFx.push({ grp, inner, ring }); }
+  }
+  { // stars for the night half of the cycle
+    const items = []; for (let k = 0; k < 600; k++) { const an = rn() * 6.2832, el = Math.pow(rn(), 0.8) * 1.45 + 0.03, D = 150000; items.push({ p: [Math.cos(an) * Math.cos(el) * D, Math.sin(el) * D, Math.sin(an) * Math.cos(el) * D], a: [rn.in(90, 220) * (rn() < 0.05 ? 2.4 : 1), rn.in(0, 6.28), 0, 0], c: rn.pick([0xfff4e0, 0xd8e8ff, 0xffe0f0]) }); }
+    uni.push(swarm(new THREE.OctahedronGeometry(1, 0), items, 'w = cameraPosition + aPos; v *= aArg.x; al = smoothstep(0.55, 0.8, prog) * (0.65 + 0.35 * sin(t * 1.3 + aArg.y * 5.0));', { transparent: true, fogReach: 40, order: -20 }));
+  }
+  const sun = discSprite(0xffe6b8, 16000), sunGlow = glowSprite(0xffa070, 70000, 0.5), moon = discSprite(0xfff2d8, 7000), moonGlow = glowSprite(0xd8d0ff, 26000, 0.3), v = new THREE.Vector3();
+  return { update(dt, now) {
+    feed(uni, dt); const tt = now / 1000;
+    for (const P of portalFx) { P.inner.material.uniforms.t.value = tt; P.ring.rotation.z = tt * 0.6; }
+    for (const T of towers) T.beacon.material.opacity = 0.45 + 0.25 * Math.sin(tt * 1.7 + T.x);
+    const sk = Math.max(0, Math.min(1, (dayP - 0.5) / 0.25)); // the sun sinks and goes, the moon rises
+    v.set(-0.82, 0.07 - 0.12 * dayP, 0.35).normalize(); sun.position.copy(camera.position).addScaledVector(v, 130000); sunGlow.position.copy(sun.position); sun.material.opacity = 1 - sk; sunGlow.material.opacity = 0.5 * (1 - sk); sun.visible = sk < 0.99;
+    v.set(0.6, 0.18 + 0.2 * sk, -0.5).normalize(); moon.position.copy(camera.position).addScaledVector(v, 120000); moonGlow.position.copy(moon.position); moon.material.opacity = sk; moonGlow.material.opacity = 0.3 * sk; moon.visible = sk > 0.01;
+  } };
+};
