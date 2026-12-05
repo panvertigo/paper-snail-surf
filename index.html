@@ -15,11 +15,11 @@ html,body{-webkit-tap-highlight-color:transparent;margin:0;height:100%;overflow:
 canvas{display:block;touch-action:none}
 #speed{position:fixed;left:16px;bottom:12px;font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;text-shadow:0 2px 6px #000a;pointer-events:none}
 #speed small{font-size:13px;opacity:.7;font-weight:500}
-#timer{position:fixed;left:50%;top:12px;transform:translateX(-50%);font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 2px 6px #000a;pointer-events:none}
-#tl{position:fixed;left:12px;top:12px;display:flex;flex-direction:column;align-items:flex-start;pointer-events:none;max-width:calc(100vw - 112px)}
-#best{max-width:calc(50vw - 58px);font-size:13px;line-height:16px;opacity:.8;text-shadow:0 1px 4px #000a;font-variant-numeric:tabular-nums}
+#timer{position:fixed;left:50%;top:8px;line-height:40px;transform:translateX(-50%);font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 2px 6px #000a;pointer-events:none}
+#tl{position:fixed;left:12px;top:8px;display:flex;flex-direction:column;align-items:flex-start;pointer-events:none;max-width:calc(100vw - 112px)}
+#best{min-height:40px;display:flex;align-items:center;max-width:calc(50vw - 58px);font-size:13px;line-height:16px;opacity:.8;text-shadow:0 1px 4px #000a;font-variant-numeric:tabular-nums}
 #best span{white-space:nowrap}
-#wr{margin:8px 0 0 -6px;pointer-events:auto;padding:3px 10px 4px 8px;font-size:12px;opacity:.85;cursor:pointer;text-shadow:0 1px 4px #000a;font-variant-numeric:tabular-nums;background:#0000002e;border:1px solid #ffffff2e;border-radius:999px;max-width:calc(100vw - 24px)}
+#wr{margin:4px 0 0 -6px;pointer-events:auto;padding:3px 10px 4px 8px;font-size:12px;opacity:.85;cursor:pointer;text-shadow:0 1px 4px #000a;font-variant-numeric:tabular-nums;background:#0000002e;border:1px solid #ffffff2e;border-radius:999px;max-width:calc(100vw - 24px)}
 #wr svg{width:11px;height:10px;fill:#ffd98a;margin-right:6px;vertical-align:-1px;opacity:.9}
 #wr:empty{display:none}
 #lb{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100vw - 32px));max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;background:#0b0f1aee;border-radius:14px;padding:12px 16px 14px;font-size:14px;box-shadow:0 6px 30px #0009;z-index:10}
@@ -64,7 +64,7 @@ canvas{display:block;touch-action:none}
 #rkt{position:fixed;left:16px;bottom:58px;width:92px;height:8px;border-radius:4px;background:#ffffff22;overflow:hidden;pointer-events:none;opacity:.85}
 #rkt i{position:absolute;left:0;right:0;top:0;bottom:0;background:#7be495;transform-origin:left}
 #rkt span{display:none}
-#build{margin-top:5px;font-size:11px;opacity:.6;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000a}
+#build{position:fixed;right:12px;top:54px;text-align:right;font-size:11px;opacity:.6;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000a}
 #flash{position:fixed;inset:0;background:#f33;opacity:0;pointer-events:none;transition:opacity .3s}
 #sect{margin-top:7px;display:flex;gap:4px;pointer-events:none;text-align:center;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000c}
 #sect[hidden]{display:none}
@@ -75,7 +75,8 @@ canvas{display:block;touch-action:none}
 </head>
 <body>
 <div id="timer">0.00</div>
-<div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div><div id="build">build #269 2026-12-04 21:02</div></div>
+<div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
+<div id="build">build #270 2026-12-04 21:08</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -116,7 +117,7 @@ canvas{display:block;touch-action:none}
 <div id="msg"></div>
 <div id="flash"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="music.js?v=93"></script>
+<script src="music.js?v=94"></script>
 <script src="racers.js"></script>
 <script src="courses.js?v=4"></script>
 <script src="solver.js?v=2"></script>
@@ -2468,7 +2469,7 @@ function hud() {
   // one line (Jeffry 2026-12-04): level, then how far you are (the best time lives in the record pill) and (until you have finished once) how far you have ever got
   // in nowrap pieces so a narrow screen breaks between them, never under the timer
   const bt = [LEVEL_LABEL].concat(stageMeta.park ? 'Free skate' : progressPct() + '%' + (best || !reach ? '' : ' (furthest ' + reach + '%)'));
-  const bk = bt.join('|'); if (bk !== hud.t) { hud.t = bk; $('best').innerHTML = bt.map((w, i) => '<span>' + w.replace(/[&<>]/g, c => '&#' + c.charCodeAt(0) + ';').replace(/ /g, ' ') + (i < bt.length - 1 ? ' ·' : '') + '</span>').join(' '); }
+  const bk = bt.join('|'); if (bk !== hud.t) { hud.t = bk; $('best').innerHTML = '<div>' + bt.map((w, i) => '<span>' + w.replace(/[&<>]/g, c => '&#' + c.charCodeAt(0) + ';').replace(/ /g, ' ') + (i < bt.length - 1 ? ' ·' : '') + '</span>').join(' ') + '</div>'; }
 }
 let pitchVis = 0;
 const START_MSG = ''; // no on-screen instructions when loading in

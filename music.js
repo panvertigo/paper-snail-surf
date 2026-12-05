@@ -261,8 +261,10 @@
         S.lp.frequency.setTargetAtTime((320 + 2800 * Math.pow(k, 1.2)) * (touch ? 0.8 : 0.75), t, 0.15); S.hp.frequency.setTargetAtTime(120 + 520 * k, t, 0.15);
         // howl: pitch rises with speed (about 260 to 880 Hz, the right side a bit higher), bends with slow gusts; swells in and out on its own slower cycle; a touch louder in the air
         const swell = Math.max(0, 0.45 + 0.4 * Math.sin(mo.t * a * 0.37 + ph * 2.3) + 0.25 * Math.sin(mo.t * a * 0.91 + ph)), bend = 1 + 0.05 * Math.sin(mo.t * a * 0.53 + ph) + 0.02 * Math.sin(mo.t * a * 1.9);
-        S.hw.frequency.setTargetAtTime((260 + 620 * k) * hr * bend, t, 0.25);
-        S.hg.gain.setTargetAtTime(0.18 * Math.pow(k, 1.5) * swell, t, 0.2);
+        // above 4000 u/s the howl comes forward (Jeffry 2026-12-04: more in the mix at high speed, never oppressive): up to +6 dB at 8000+, its swell never fully dips out, pitch climbs a little more
+        const hs = wOn && on ? Math.pow(clamp((v - 4000) / 4000, 0, 1), 1.2) : 0;
+        S.hw.frequency.setTargetAtTime((260 + 620 * k + 200 * hs) * hr * bend, t, 0.25);
+        S.hg.gain.setTargetAtTime(0.18 * Math.pow(k, 1.5) * (swell * (1 - 0.35 * hs) + 0.35 * hs) * (1 + hs), t, 0.2);
         if (S.p) S.p.pan.setTargetAtTime(sg * (0.25 + 0.5 * k), t, 0.3);
       });
       // paper: never sustained. A short soft brush when a hard carve begins (at most every 0.5 s) and on landing; mid-high band, no sizzle on top
