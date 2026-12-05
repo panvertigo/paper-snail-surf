@@ -76,7 +76,7 @@ canvas{display:block;touch-action:none}
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">build #272 2026-12-04 21:12</div>
+<div id="build">build #273 2026-12-04 21:22</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -108,10 +108,8 @@ canvas{display:block;touch-action:none}
   <input id="fovo" type="range" min="-15" max="25" step="1">
   <label>Speed effects <span id="fxv"></span></label>
   <input id="fx" type="range" min="0" max="150" step="5">
-  <details><summary>More (game speed)</summary>
+  <details><summary>More</summary>
   <button id="toedit" style="margin-top:6px;width:100%;padding:6px 0;border:0;border-radius:8px;background:#ffffff22;color:#fff;font-size:13px">Course editor (desktop)</button>
-  <label>Game speed <span id="gsv"></span></label>
-  <input id="gspeed" type="range" min="100" max="115" step="1">
   </details>
 </div>
 <div id="msg"></div>
@@ -1796,7 +1794,7 @@ buildScene();
 // ---------- Paper snail ----------
 const CAM_BACK = 700, CAM_UP = 850, CAM_AHEAD = 600, FP_EYE = 120;
 let zoomD = +(store.get('surf_zoom') || 50) / 100, fovOff = +(store.get('surf_fov') || 0);
-let camMode = +(store.get('surf_cam') || 3), gameSpeed = +(store.get('surf_speed') || 1.07);
+let camMode = +(store.get('surf_cam') || 3), gameSpeed = 1.07; /* fixed (Jeffry 2026-12-04): the slider (100 to 115 %) is gone; times are in sim seconds either way, but a slower game gave more time to react */
 let musicVol = store.get('surf_music') === null ? 0.4 : +store.get('surf_music'), sfxVol = store.get('surf_sfx') === null ? 0.4 : +store.get('surf_sfx');
 let fxAmt = store.get('surf_fx') === null ? 1 : +store.get('surf_fx'); // speed-effects intensity (ribbons, clouds, edge shimmer, camera lag, long stalks); 0 = off
 const camOff = new THREE.Vector3(0, CAM_UP, CAM_BACK), camLag = new THREE.Vector3(), camV = new THREE.Vector3(), camC = new THREE.Vector3(); // camLag: how far the camera trails the snail; it grows while you speed up and shrinks again when speed holds
@@ -2797,7 +2795,6 @@ function syncSettings() {
   document.querySelectorAll('#cam button').forEach(b => b.classList.toggle('on', +b.dataset.c === camMode));
   $('zoomd').value = Math.round(zoomD * 100); $('zmv').textContent = Math.round(zoomD * 100) + '%';
   $('fovo').value = fovOff; $('fvv').textContent = (fovOff > 0 ? '+' : '') + fovOff + '°';
-  $('gspeed').value = Math.round(gameSpeed * 100); $('gsv').textContent = Math.round(gameSpeed * 100) + '%';
   $('fx').value = Math.round(fxAmt * 100); $('fxv').textContent = Math.round(fxAmt * 100) + '%';
   $('mus').value = Math.round(musicVol * 100); $('musv').textContent = Math.round(musicVol * 100) + '%';
   $('sfx').value = Math.round(sfxVol * 100); $('sfxv').textContent = Math.round(sfxVol * 100) + '%';
@@ -2824,7 +2821,6 @@ document.querySelectorAll('#cam button').forEach(b => b.onclick = () => { camMod
 $('mus').oninput = e => { musicVol = e.target.value / 100; store.set('surf_music', musicVol); Music.setVolume(musicVol); syncSettings(); };
 $('sfx').oninput = e => { sfxVol = e.target.value / 100; store.set('surf_sfx', sfxVol); Music.setSfxVolume(sfxVol); Sfx.checkpoint(); syncSettings(); };
 $('fx').oninput = e => { fxAmt = e.target.value / 100; store.set('surf_fx', fxAmt); syncSettings(); };
-$('gspeed').oninput = e => { gameSpeed = e.target.value / 100; store.set('surf_speed', gameSpeed); syncSettings(); };
 syncSettings();
 let baseFov = 70;
 // ---------- Speed look: edge heat shimmer + chromatic fringe + light tunnel vignette (centre stays clear), starts ~900 u/s ----------
