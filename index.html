@@ -45,7 +45,7 @@ canvas{display:block;touch-action:none}
 #board button{padding:7px 12px;border:0;border-radius:8px;background:#3fc1c9;color:#000;font-size:14px;font-weight:600}
 #board small{color:#9fb0c8;font-size:12px}
 .btn{position:fixed;top:8px;width:40px;height:40px;border-radius:20px;border:0;background:#ffffff22;color:#fff;font-size:20px;backdrop-filter:blur(6px)}
-#restart{right:8px}#gear{right:56px}
+#gear{right:8px}
 #msg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:17px;line-height:1.4;background:#000a;padding:14px 18px;border-radius:12px;max-width:80vw;pointer-events:none}
 #msg b{font-size:22px}
 #toast{position:fixed;left:50%;top:78px;transform:translateX(-50%);font-size:15px;font-weight:600;color:#ffe066;opacity:0;transition:opacity .4s;pointer-events:none;text-shadow:0 1px 4px #000a}
@@ -64,8 +64,12 @@ canvas{display:block;touch-action:none}
 #rkt{position:fixed;left:16px;bottom:58px;width:92px;height:8px;border-radius:4px;background:#ffffff22;overflow:hidden;pointer-events:none;opacity:.85}
 #rkt i{position:absolute;left:0;right:0;top:0;bottom:0;background:#7be495;transform-origin:left}
 #rkt span{display:none}
-#rkthint{position:fixed;left:16px;bottom:70px;font-size:12px;font-weight:600;color:#fff;opacity:.85;pointer-events:none;text-shadow:0 1px 4px #000c}
+#rkthint{position:fixed;left:30px;bottom:70px;font-size:12px;font-weight:600;color:#fff;opacity:.85;pointer-events:none;text-shadow:0 1px 4px #000c}
 #rkthint[hidden]{display:none}
+#lifebtn{position:fixed;left:6px;bottom:72px;width:40px;height:84px;padding:0;border:0;background:none;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+#lifebtn i{position:absolute;left:10px;bottom:0;width:3px;height:100%;border-radius:2px;background:#ffffff4d;overflow:hidden;box-shadow:0 1px 3px #0006}
+#lifebtn i b{position:absolute;left:0;right:0;bottom:0;height:0;background:#ff8a8a}
+#lifebtn.intro i{outline:2px dotted #ffffffd0;outline-offset:5px}
 #build{position:fixed;right:12px;top:54px;text-align:right;font-size:11px;opacity:.6;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000a}
 #flash{position:fixed;inset:0;background:#f33;opacity:0;pointer-events:none;transition:opacity .3s}
 #sect{margin-top:4px;display:flex;gap:4px;pointer-events:none;text-align:center;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000c}
@@ -78,7 +82,7 @@ canvas{display:block;touch-action:none}
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">build #284 2026-12-05 17:42</div>
+<div id="build">build #285 2026-12-05 18:07</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -87,7 +91,7 @@ canvas{display:block;touch-action:none}
 <div id="rkt"><i></i><span></span></div>
 <div id="rkthint" hidden></div>
 <button class="btn" id="gear">⚙</button>
-<button class="btn" id="restart">↺</button>
+<button id="lifebtn" aria-label="Reset (hold or double tap)"><i><b></b></i></button>
 <div id="settings" hidden>
   <label>Level</label>
   <select id="courses" style="width:100%;padding:6px;border-radius:8px;background:#ffffff22;color:#fff;border:0"></select>
@@ -2852,7 +2856,16 @@ var Board = (() => { /* var: toStart() may run before this line on load */
 Board.line(); Board.load();
 
 // ---------- UI ----------
-$('restart').onclick = e => { e.stopPropagation(); resetRun(); };
+{ // reset: the thin bar above the boost gauge. Hold 1.3 s or double tap it (Jeffry 2026-12-05; replaced the top-right button). Dotted outline until it has been used once.
+  const el = $('lifebtn'), fill = el.querySelector('b'); let t0 = 0, raf = 0, lastTap = -1e9;
+  if (!store.get('surf_life_used')) el.classList.add('intro');
+  const stop = () => { t0 = 0; cancelAnimationFrame(raf); fill.style.height = '0'; };
+  const go = () => { stop(); store.set('surf_life_used', '1'); el.classList.remove('intro'); resetRun(); };
+  const tick = () => { if (!t0) return; const k = (performance.now() - t0) / 1300; if (k >= 1) { go(); return; } fill.style.height = (k * 100).toFixed(1) + '%'; raf = requestAnimationFrame(tick); };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); const now = performance.now(); if (now - lastTap < 350) { lastTap = -1e9; go(); return; } lastTap = now; t0 = now; raf = requestAnimationFrame(tick); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, e => { e.stopPropagation(); stop(); });
+  el.addEventListener('click', e => e.stopPropagation()); el.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+}
 $('gear').onclick = e => { e.stopPropagation(); $('settings').hidden = !$('settings').hidden; };
 let showGhost = store.get('surf_ghostshow') !== '0';
 function syncSettings() {
