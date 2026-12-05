@@ -45,12 +45,12 @@ canvas{display:block;touch-action:none}
 #board button{padding:7px 12px;border:0;border-radius:8px;background:#3fc1c9;color:#000;font-size:14px;font-weight:600}
 #board small{color:#9fb0c8;font-size:12px}
 .btn{position:fixed;top:8px;width:40px;height:40px;border-radius:20px;border:0;background:#ffffff22;color:#fff;font-size:20px;backdrop-filter:blur(6px)}
-#gear{right:4px;top:8px;width:76px;height:40px;border-radius:0;background:none;backdrop-filter:none;padding:0;-webkit-tap-highlight-color:transparent} /* the settings button: a thin flat pill like the record pill, no icon, centred on the 40 px top row; the whole 76 x 40 box is the touch target */
-#gear::after{content:'';position:absolute;left:8px;right:8px;top:14px;height:12px;border-radius:999px;background:#0000002e;border:1px solid #ffffff2e;box-shadow:0 1px 4px #0004}
+#gear{right:12px;top:41px;width:auto;height:25px;padding:0 10px;font-size:12px;line-height:23px;opacity:.85;text-shadow:0 1px 4px #000a;background:#0000002e;border:1px solid #ffffff2e;border-radius:999px;backdrop-filter:none;-webkit-tap-highlight-color:transparent} /* the settings button: the record pill's twin (same size, same line, Jeffry 2026-12-05) */
+#gear::before{content:'';position:absolute;inset:-8px -6px} /* a bigger touch target than it looks */
 #msg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:17px;line-height:1.4;background:#000a;padding:14px 18px;border-radius:12px;max-width:80vw;pointer-events:none}
 #msg b{font-size:22px}
 #toast{position:fixed;left:50%;top:78px;transform:translateX(-50%);font-size:15px;font-weight:600;color:#ffe066;opacity:0;transition:opacity .4s;pointer-events:none;text-shadow:0 1px 4px #000a}
-#settings{position:fixed;right:8px;top:56px;background:#000c;padding:12px;border-radius:12px;font-size:14px;width:220px;max-height:calc(100vh - 70px);max-height:calc(100dvh - 70px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+#settings{position:fixed;right:8px;top:72px;background:#000c;padding:12px;border-radius:12px;font-size:14px;width:220px;max-height:calc(100vh - 86px);max-height:calc(100dvh - 86px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
 #settings summary{cursor:pointer;margin:10px 0 2px;color:#9fb0c8;font-size:13px}
 #settings label{display:block;margin:6px 0 4px}
 #settings .row{display:flex;gap:6px}
@@ -72,7 +72,7 @@ canvas{display:block;touch-action:none}
 #lifebtn.intro i,#lifebtn.lit i{opacity:1;transition:opacity .08s} /* hidden until touched (Jeffry 2026-12-05): it flashes up under the finger, fades out after */
 #lifebtn i b{position:absolute;left:0;right:0;bottom:0;height:0;background:#ff8a8a}
 #lifebtn.intro i{outline:2px dotted #ffffffd0;outline-offset:5px}
-#build{position:fixed;right:12px;top:54px;text-align:right;font-size:11px;opacity:.6;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000a}
+#build{position:fixed;right:12px;top:8px;line-height:40px;text-align:right;font-size:11px;opacity:.6;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000a}
 #flash{position:fixed;inset:0;background:#f33;opacity:0;pointer-events:none;transition:opacity .3s}
 #sect{margin-top:4px;display:flex;gap:4px;pointer-events:none;text-align:center;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000c}
 #sect[hidden]{display:none}
@@ -84,7 +84,7 @@ canvas{display:block;touch-action:none}
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">build #288 2026-12-05 18:33</div>
+<div id="build">build #289 2026-12-05 18:36</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -92,7 +92,7 @@ canvas{display:block;touch-action:none}
 <div id="speed">0 <small>u/s</small></div>
 <div id="rkt"><i></i><span></span></div>
 <div id="rkthint" hidden></div>
-<button class="btn" id="gear" aria-label="Settings"></button>
+<button class="btn" id="gear">Settings</button>
 <button id="lifebtn" aria-label="Reset (hold or double tap)"><i><b></b></i></button>
 <div id="settings" hidden>
   <label>Level</label>
