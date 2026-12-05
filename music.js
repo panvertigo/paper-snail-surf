@@ -293,7 +293,7 @@
   // Jeffry 2026-12-04: land doubled (0.10 -> 0.20), air now on launch from 0.30, start never speaks above 2000 u/s (a high-speed start makes no sense; the last run's speed can linger).
   // Jeffry 2026-12-05: land 0.20 -> 0.15 and never more than one landing line per 10 s (V_KGAP: a gap per kind on top of the 4 s gap after any line).
   const V_KGAP = { land: 10 }, vK = {};
-  const V_CHANCE = { land: 0.15, gate: 0.12, air: 0.30, speed: 0.20, rocket: 0.25, start: 0.20, fall: 0.25, finish: 0.50 }, V_GAP = 4, V_MAX = 0.6, V_ALL = /[?&]voice=all/.test(location.search);
+  const V_CHANCE = { land: 0.15, gate: 0.12, air: 0.30, speed: 0.20, rocket: 0.25, start: 0.20, fall: 0.25, finish: 0.50 }, V_GAP = 4, V_MAX = 0.45, /* cap 0.6 -> 0.45 (Jeffry 2026-12-05): no line ever above 45 percent, finish included */ V_ALL = /[?&]voice=all/.test(location.search);
   let vT = -1e9;
   const VV = 7; // bump after re-cutting voice/ (Safari caches the clips)
   const vRaw = {}, vBuf = {}, vLast = {}; let vSrc = null, vFx = {};
