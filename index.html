@@ -78,7 +78,7 @@ canvas{display:block;touch-action:none}
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">build #281 2026-12-05 17:16</div>
+<div id="build">build #282 2026-12-05 17:33</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -828,7 +828,7 @@ function step() {
 // ==FREE START== Free roam (stage key `free`, the skate park): no start or finish, ride the lines in any order, forever. Kept OUTSIDE the physics block on purpose:
 // the leaderboard hashes that block, and any edit there would start every board fresh. Free roam never submits a time. tools/park-ride.js runs this block with the bots.
 // Course keys: back / ahead 999 (the physics then collides with every ramp), dsts (one respawn point per line, floor -1e9 so the physics never calls a fall itself),
-// lines [{ a, b, next: [line...], dst }] (first and last ramp index of each line, the lines you may fly on to, its respawn point), portals [{ b: [x0, y0, z0, x1, y1, z1], to: dst }] (fly in, come out at that point with your speed).
+// lines [{ a, b, next: [line...], dst }] (first and last ramp index of each line, the lines you may fly on to, its respawn point), portals [{ b: [x0, y0, z0, x1, y1, z1], to: dst, ring }] (fly in, come out at that point with your speed, capped at the respawn point's vmax).
 let freeLine = 0;
 function freeSetup() {
   if (!stageMeta.free) return;
@@ -864,7 +864,7 @@ function freeFallen() { // fallen = no ramp of this line from here on, and no fi
 function freeAt(k, keep) { // to respawn point k; keep: carry your speed (portals)
   const sp = dhypot(vel.x, vel.y, vel.z); spawnAtDst(k); const D = stageMeta.dsts[k];
   freeLine = Math.max(0, stageMeta.lines.findIndex(l => l.dst === k)); lastTouched = stageMeta.lines[freeLine].a;
-  if (keep) { const f = Math.max(sp, D.v ?? 600) / (dhypot(vel.x, vel.z) || 1); vel.x *= f; vel.z *= f; }
+  if (keep) { const f = Math.min(D.vmax ?? 1e9, Math.max(sp, D.v ?? 600)) / (dhypot(vel.x, vel.z) || 1); vel.x *= f; vel.z *= f; } // your speed comes with you, up to what that line can hold (vmax: the U-turn after a deck)
 }
 // once per physics tick after step(): returns 'fall', 'portal' or ''
 function freeTick() {
@@ -874,6 +874,7 @@ function freeTick() {
   return '';
 }
 // ==FREE END==
+freeSetup();
 
 // ---------- Settings ----------
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
@@ -996,10 +997,11 @@ let palSrc = null, palD = null;
 function palFrames() { if (stageMeta.palette !== palSrc) { palSrc = stageMeta.palette; const A = palSrc; palD = Array.isArray(A) && A.length > 1 ? A.map((k, i) => ({ t: k.t ?? i / (A.length - 1), top: new THREE.Color(k.top), mid: new THREE.Color(k.mid), bot: new THREE.Color(k.bot), gnd: new THREE.Color(k.gnd) })) : null; } return palD; }
 function daySample(p) { const D = palFrames() || (stageMeta.night ? NIGHT : DAY); let i = 0; while (i < D.length - 2 && p > D[i + 1].t) i++; const a = D[i], b = D[i + 1], f = Math.max(0, Math.min(1, (p - a.t) / (b.t - a.t))); for (const k of ['top', 'mid', 'bot', 'gnd']) dayNow[k].copy(a[k]).lerp(b[k], f); }
 function dayProgress() { return ramps.length > 1 ? Math.min(1, lastTouched / (ramps.length - 1)) : 0; }
-function setTheme(i, instant) { if (instant) { dayP = dayTarget = dayProgress(); } } // portals no longer pick a scene; this just snaps the sky to the current progress (start, respawn)
+function freeDay() { const T = performance.now() / 1000; return 0.5 - 0.5 * Math.cos(2 * Math.PI * T / (stageMeta.dayCycle || 420)); } // free roam: the sky drifts through the stage palette and back on a slow clock (default 7 minutes), not by progress
+function setTheme(i, instant) { if (instant) { dayP = dayTarget = stageMeta.free ? freeDay() : dayProgress(); } } // portals no longer pick a scene; this just snaps the sky to the current progress (start, respawn)
 function tickTheme(dt) {
   if (!FUSION) { tickThemeOld(dt); return; }
-  dayTarget = /^#edit/.test(location.hash) ? 0.3 : (stageMeta.park ? 0.28 : dayProgress()); dayP += (dayTarget - dayP) * (1 - Math.exp(-dt * 0.5)); daySample(dayP);
+  dayTarget = /^#edit/.test(location.hash) ? 0.3 : (stageMeta.park ? 0.28 : stageMeta.free ? freeDay() : dayProgress()); dayP += (dayTarget - dayP) * (1 - Math.exp(-dt * 0.5)); daySample(dayP);
   dayGk = stageMeta.night ? Math.min(1, Math.max(0, (dayP - 0.1) / 0.5)) : 0; theme.bg.copy(dayNow.bot); theme.fog.copy(dayNow.bot).lerp(dayNow.gnd, 0.85 * dayGk); theme.sky.copy(dayNow.mid).lerp(_tc.set(0xffffff), 0.35); theme.gnd.copy(dayNow.gnd);
   theme.stars = stageMeta.night ? Math.max(0, Math.min(0.95, (dayP - 0.2) / 0.5)) : (themesOn ? Math.max(0, 1 - dayP / 0.3) : 0); sun.intensity = stageMeta.night ? 0.8 - 0.4 * Math.min(1, dayP * 1.3) : 0.75; hemi.intensity = stageMeta.night ? 0.8 - 0.15 * Math.min(1, dayP * 1.3) : 0.75; applyTheme(); stars.position.copy(camera.position);
 }
@@ -1770,7 +1772,7 @@ function buildScene() { // (re)builds every course-dependent mesh from ramps / r
     g.setIndex(idx); g.computeVertexNormals();
     const t = FUSION ? rampPaperTex('#8a92c8') : gridTex('#ffffff', '#9aa3c8'); addObj(new THREE.Mesh(g, FUSION ? new THREE.MeshToonMaterial({ map: t, vertexColors: true, color: 0xc8c8c8, gradientMap: TOON }) : new THREE.MeshLambertMaterial({ map: t, vertexColors: true, color: 0xb8b8b8 })));
   }
-  if (!stageMeta.park) { // finish pad
+  if (!stageMeta.park && !stageMeta.free) { // finish pad
     const w = fin.half * 2, d = fin.u1 - fin.u0;
     const t = gridTex('#efdcb8', '#cfae7c'); t.repeat.set(w / 256, d / 256); // warm clay paper, not a green lawn
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, 60, d), new THREE.MeshLambertMaterial({ map: t }));
@@ -1945,7 +1947,7 @@ if ((typeof LEVEL === 'number' || LEVEL === 'custom') && !/^#edit/.test(location
 function warmNpcs() { // compile the snails' shaders now, while loading, not the first time one fades in at a sector line (a visible hitch on phones)
   try { const hid = npcs.racers.filter(o => !o.g.visible); hid.forEach(o => o.g.visible = true); renderer.compile(scene, camera); hid.forEach(o => o.g.visible = false); } catch (e) {}
 }
-if (LEVEL === 'custom' && /^f_/.test(globalThis.SURF_COURSE || '') && !stageMeta.park && !/^#edit/.test(location.hash)) // fetched in the background: about 200 KB, never blocks the load
+if (LEVEL === 'custom' && /^f_/.test(globalThis.SURF_COURSE || '') && !stageMeta.park && !stageMeta.free && !/^#edit/.test(location.hash)) // fetched in the background: about 200 KB, never blocks the load
   fetch('levels/' + encodeURIComponent(SURF_COURSE.slice(2)) + '.field.json?v=' + (document.getElementById('build') || {}).textContent).then(r => r.ok ? r.json() : null).then(F => {
     if (!F || F.length < 2) return;
     for (const r of F) { const o = makeNpc(r.c, 1.25); o.g.traverse(m => { const ms = m.material ? [].concat(m.material) : []; ms.forEach(q => { q.transparent = true; q.opacity = 0.8; }); }); o.s = r.s; o.n = r.s.length / 6; o.field = true; o.secs = []; o.vis = 0; npcs.racers.push(o); }
@@ -2522,7 +2524,7 @@ function rocketHud(now) { // bar under the speed: burning = orange draining, rec
 function hud() {
   // one line (Jeffry 2026-12-04): level, then how far you are (the best time lives in the record pill) and (until you have finished once) how far you have ever got
   // in nowrap pieces so a narrow screen breaks between them, never under the timer
-  const bt = [LEVEL_LABEL].concat(stageMeta.park ? 'Free skate' : progressPct() + '%' + (best || !reach ? '' : ' (best ' + reach + '%)'));
+  const bt = [LEVEL_LABEL].concat(stageMeta.free ? (stageMeta.lines[freeLine].name || 'Free roam') : stageMeta.park ? 'Free skate' : progressPct() + '%' + (best || !reach ? '' : ' (best ' + reach + '%)'));
   const bk = bt.join('|'); if (bk !== hud.t) { hud.t = bk; $('best').innerHTML = '<div>' + bt.map((w, i) => '<span>' + w.replace(/[&<>]/g, c => '&#' + c.charCodeAt(0) + ';').replace(/ /g, ' ') + (i < bt.length - 1 ? ' ·' : '') + '</span>').join(' ') + '</div>';
     /* keep it on one line: shrink the font (13 down to 10.5 px) until it fits beside the timer (Jeffry 2026-12-04: the percent wrapping to a second row on narrow iPhones was jarring) */
     const el = $('best'), inner = el.firstChild; let f = 13; el.style.fontSize = ''; while (inner.offsetHeight > 18 && f > 10.5) { f -= 0.5; el.style.fontSize = f + 'px'; } }
@@ -2535,7 +2537,7 @@ function measureCourse() { let a = 0; cumD.length = 0; ramps.forEach((r, i) => {
 measureCourse();
 function courseDist() { const r = ramps[lastTouched]; return cumD[lastTouched] + Math.max(0, Math.min(r.L, Math.hypot(pos.x - r.sx, pos.z - r.sz))); }
 function progressPct() { return state === 'done' ? 100 : !cumD.length || (state === 'ready' && tRun === 0) ? 0 : Math.max(0, Math.min(99, Math.floor(100 * courseDist() / totalS))); }
-function musicAhead() { if (state === 'run' && stageMeta.music && !stageMeta.park && Music.ready) Music.setProgress(totalS > 0 ? courseDist() / totalS : 0); }
+function musicAhead() { if (state === 'run' && stageMeta.music && !stageMeta.park && !stageMeta.free && Music.ready) Music.setProgress(totalS > 0 ? courseDist() / totalS : 0); }
 // Sector times (F1 style): two timing lines split a course in three. They only time the run: there is still no checkpoint.
 // A line is the far end of a ramp. The two ramps are picked so the three sectors take roughly similar time (speed guessed from the height lost).
 // ==SECTORS START== (tools/board-build.js copies this block to the leaderboard server, which times the sectors of every submitted run the same way)
@@ -2553,7 +2555,7 @@ function sectPassed(ramps, k, lt, p) { // past the end of line ramp k (also coun
   return lt > k || (-Math.sin(r.h1) * dx - Math.cos(r.h1) * dz >= 0 && (lt === k || Math.hypot(dx, dz) < 2000));
 }
 // ==SECTORS END==
-const sectLines = sectLinesOf(ramps, stageMeta);
+const sectLines = stageMeta.free ? [] : sectLinesOf(ramps, stageMeta);
 // Saved per course, in hundredths: pb = the sectors of your best run (the ghost), top = the fastest you have ever done each sector, in any attempt. Dropped if the course changes shape.
 const SK = 'surf_sect_L' + LKEY, sectSig = sectLines.join(',') + ':' + ramps.length + ':' + Math.round(totalS / 100);
 const sectRec = (() => { try { const s = JSON.parse(store.get(SK)); if (s && s.sig === sectSig) return s; } catch (e) {} return { sig: sectSig, pb: null, top: [] }; })();
@@ -2586,6 +2588,7 @@ function toStart(keepMusic) {
 function resetRun() { toStart(false); sectClear(); showMsg(START_MSG); hud(); }
 function onStage(k) { Sfx.checkpoint(); } // imported maps: a teleport into the next stage
 function fail() {
+  if (stageMeta.free) { if (state === 'run') freeFall(); return; } // free roam: back to the start of the line you were on, at once, the run goes on
   if (loopFly && pos.y > loopFloor) return; // flying back from the cannon: only a drop well below the pad counts as a miss
   if (Board.watching()) { Board.watchStop(); return; }
   const pct = progressPct(), t = tRun, furthest = pct > reach; if (furthest) { reach = pct; store.set(RK, reach); }
@@ -2612,6 +2615,13 @@ function fireCannon() { // aim from the pad at the start along a ballistic arc, 
   Board.reset(true); flowReset(); ghostRec = []; ghostTick = 0; tRun = 0; trail.length = 0; aheadFin = false; touchStrafe = cmd.touch = 0; cmd.pitch = 0; cmd.turn = 0; flyStart = true; // a flying start is faster than the real start, so this run never sets a best
   setTheme(0, true); Music.at(0); Sfx.portal(); fovKick += 20; showMsg(''); prevPos.copy(pos); hud();
 }
+// free roam: a fall puts you at the start of the line you were on, in a flash, still running (no message, the song plays on)
+let freePeak = 0;
+function freeFall() {
+  $('flash').style.opacity = .3; setTimeout(() => $('flash').style.opacity = 0, 120); Voice.play('fall');
+  freeAt(stageMeta.lines[freeLine].dst, false); rocket.t = -1; trail.length = 0; prevPos.copy(pos); hud();
+}
+function freePortal() { Sfx.portal(); fovKick += 18; trail.length = 0; prevPos.copy(pos); hud(); }
 function finish() {
   if (Board.watching()) { state = 'done'; Sfx.finish(); Voice.play('finish'); return; } /* a replay never touches your bests */
   state = 'done'; Sfx.finish(); Voice.play('finish'); if (!aheadFin) Music.trigger('finish'); Music.end();
@@ -2727,7 +2737,7 @@ const PHYS_HASH = 'q7c82v'; /* written by tools/stamp.js: must match supabase/fu
 var Board = (() => { /* var: toStart() may run before this line on load */
   const URL = 'https://pgudahghhjjccijfeldy.supabase.co', KEY = 'sb_publishable_FfmPI9OmB0qHfCrtwLyHvg_Kus-hdk2'; /* publishable key: public by design, the tables are closed to it */
   const c = globalThis.SURF_COURSE || '', edit = /^#edit/.test(location.hash);
-  const course = edit || stageMeta.park ? null : LEVEL === 'custom' && /^f_[a-z0-9-]+$/.test(c) && globalThis.SURF_CH ? c.slice(2) : LEVEL === 5 && !c ? 'L5' : null;
+  const course = edit || stageMeta.park || stageMeta.free ? null : LEVEL === 'custom' && /^f_[a-z0-9-]+$/.test(c) && globalThis.SURF_CH ? c.slice(2) : LEVEL === 5 && !c ? 'L5' : null;
   const ch = course === 'L5' ? '-' : globalThis.SURF_CH, id = () => course + '|' + ch + '|' + PHYS_HASH + '|' + P.airaccel;
   let key = store.get('surf_board_key'), tag = store.get('surf_board_tag'), wr = null, mine = null, top = null, wrNpc = null, pending = null, busy = false, note = '', gen = 0, pick = null, gsec = null; /* gsec: fastest of everyone per sector on this board, [cs, cs, cs] (null = not loaded) */
   const T = [], F = []; let yaw0 = 0, carry = 0;
@@ -3058,7 +3068,7 @@ function frame(now) {
   if (state === 'run' && mat.wait) { acc = 0; prevPos.copy(pos); } // the press frame itself: the arrival starts next frame
   else if (state === 'run') {
     acc += dt * gameSpeed; // sim runs faster than real time; timer and bests stay in sim seconds
-    while (acc >= P.dt && state === 'run') { prevPos.copy(pos); if (loopFly) guardRail(); else Board.tick(); const vs0 = vel.x * vel.x + vel.y * vel.y + vel.z * vel.z, vc0 = !!contactN; step(); voiceTick(vs0, vc0); if (state === 'run' && loopFly) { if (contactN) setLoop(false); } else if (state === 'run') { tRun += P.dt; if (!flyStart) sectTick(); if (++ghostTick % 10 === 0) { const c = contactN || [0, 1, 0]; ghostRec.push(Math.round(pos.x), Math.round(pos.y), Math.round(pos.z), Math.round(c[0] * 100), Math.round(c[1] * 100), Math.round(c[2] * 100)); } } acc -= P.dt; }
+    while (acc >= P.dt && state === 'run') { prevPos.copy(pos); if (loopFly) guardRail(); else if (!stageMeta.free) Board.tick(); const vs0 = vel.x * vel.x + vel.y * vel.y + vel.z * vel.z, vc0 = !!contactN; step(); if (stageMeta.free && state === 'run') { const ev = freeTick(); if (ev === 'fall') freeFall(); else if (ev === 'portal') freePortal(); freePeak = Math.max(freePeak, Math.hypot(vel.x, vel.z)); } voiceTick(vs0, vc0); if (state === 'run' && loopFly) { if (contactN) setLoop(false); } else if (state === 'run') { tRun += P.dt; if (!flyStart) sectTick(); if (!stageMeta.free && ++ghostTick % 10 === 0) { const c = contactN || [0, 1, 0]; ghostRec.push(Math.round(pos.x), Math.round(pos.y), Math.round(pos.z), Math.round(c[0] * 100), Math.round(c[1] * 100), Math.round(c[2] * 100)); } } acc -= P.dt; }
   } else { acc = 0; Board.watchFrame(dt); prevPos.copy(pos); }
   voiceFrame(dt); if (!PB.off) try { sfxFrame(dt); } catch (e) { PB.off = true; console.warn('sfxFrame off', e); } // a sound bug must never stop the game loop
   if (musicArm && state === 'run') { let go = !!contactN; if (!go && vel.y < -200) { const sb = surfaceBelow(pos); go = !!sb && sb.t / -vel.y < 0.17; } if (go) { musicArm = false; Music.at(0); } } // the song starts just before the snail lands (the engine adds about 0.1 s and the track's first note is 70 ms in), so the first note lands with the snail
@@ -3131,7 +3141,7 @@ function frame(now) {
   const hue = Math.max(0, Math.min(1, (speed - 500) / 2500));
   if (now - hudT > 90) { hudT = now; { const cl = (x) => Math.max(0, Math.min(1, x)), u1 = cl((speed - 500) / 3500), u2 = cl((speed - 4000) / 2000), u3 = cl((speed - 6000) / 2500), deg = (((180 + 110 * u1 + 100 * u2 - 32 * u3) % 360) + 360) % 360, gl = cl((speed - 3800) / 2200 + 0.4 * u3); // cyan -> violet by 4k, then pink -> hot orange by 6k, glowing
     speedEl.style.color = `hsl(${deg.toFixed(0)},${(90 * cl((speed - 500) / 1500)).toFixed(0)}%,${(100 - 30 * cl((speed - 500) / 3000) + 10 * u2).toFixed(0)}%)`; speedEl.style.textShadow = gl > 0.02 ? `0 2px 6px #000a, 0 0 ${(6 + 14 * gl).toFixed(0)}px hsl(${deg.toFixed(0)},100%,60%)` : ''; } speedEl.innerHTML = Math.round(speed) + ' <small>u/s</small>'; } // the speed readout updates about 11 times a second, not every frame (each DOM write costs a style pass on iOS)
-  timerEl.textContent = tRun.toFixed(2);
+  timerEl.textContent = stageMeta.free ? (freePeak > 500 ? Math.round(freePeak).toLocaleString('en-US') + ' top' : '') : tRun.toFixed(2); // free roam has no clock: your top speed this session instead
   if (state === 'run' && now - progT > 200) { progT = now; hud(); }
   renderFrame(speed);
   requestAnimationFrame(frame);
