@@ -67,14 +67,14 @@ canvas{display:block;touch-action:none}
 #rkt span{display:none}
 #rkthint{position:fixed;left:30px;bottom:70px;font-size:12px;font-weight:600;color:#fff;opacity:.85;pointer-events:none;text-shadow:0 1px 4px #000c}
 #rkthint[hidden]{display:none}
-#lifebtn{position:fixed;left:6px;bottom:72px;width:40px;height:84px;padding:0;border:0;background:none;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
-#lifebtn i{position:absolute;left:10px;bottom:0;width:3px;height:100%;border-radius:2px;background:#ffffff4d;overflow:hidden;box-shadow:0 1px 3px #0006;opacity:0;transition:opacity .5s}
+#lifebtn{position:fixed;left:6px;bottom:70px;width:56px;height:124px;padding:0;border:0;background:none;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+#lifebtn i{position:absolute;left:10px;bottom:6px;width:5px;height:112px;border-radius:3px;background:#ffffff4d;overflow:hidden;box-shadow:0 1px 3px #0006;opacity:0;transition:opacity .5s}
 #lifebtn.intro i,#lifebtn.lit i{opacity:1;transition:opacity .08s}
-#uibtn{position:fixed;left:6px;bottom:166px;width:40px;height:48px;padding:0;border:0;background:none;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
-#uibtn i{position:absolute;left:10px;bottom:6px;width:3px;height:36px;border-radius:2px;background:#ffffff4d;box-shadow:0 1px 3px #0006;opacity:0;transition:opacity .5s}
+#uibtn{position:fixed;left:6px;bottom:236px;width:56px;height:76px;padding:0;border:0;background:none;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+#uibtn i{position:absolute;left:10px;bottom:8px;width:5px;height:60px;border-radius:3px;background:#ffffff4d;box-shadow:0 1px 3px #0006;opacity:0;transition:opacity .5s}
 #uibtn.intro i,#uibtn.lit i{opacity:1;transition:opacity .08s}
 #uibtn.intro i{outline:2px dotted #ffffffd0;outline-offset:5px}
-.tag{display:none;position:absolute;left:24px;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:11px;font-weight:600;color:#fff;opacity:.9;text-shadow:0 1px 4px #000c;pointer-events:none}
+.tag{display:none;position:absolute;left:28px;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:11px;font-weight:600;color:#fff;opacity:.9;text-shadow:0 1px 4px #000c;pointer-events:none}
 .intro .tag{display:block} /* first time only: what the thin bar does */
 body.noui #timer,body.noui #tl,body.noui #build,body.noui #board,body.noui #lb,body.noui #flow,body.noui #toast,body.noui #speed,body.noui #rkt,body.noui #rkthint,body.noui #gear,body.noui #settings,body.noui #msg{visibility:hidden!important} /* UI hidden by the bar above reset; that bar and reset still work */ /* hidden until touched (Jeffry 2026-12-05): it flashes up under the finger, fades out after */
 #lifebtn i b{position:absolute;left:0;right:0;bottom:0;height:0;background:#ff8a8a}
@@ -91,7 +91,7 @@ body.noui #timer,body.noui #tl,body.noui #build,body.noui #board,body.noui #lb,b
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">build #290 2026-12-05 18:37</div>
+<div id="build">build #291 2026-12-05 18:40</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
