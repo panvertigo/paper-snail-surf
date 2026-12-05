@@ -78,9 +78,9 @@
   function fullSet(name) {
     if (fName === name) return; fullStop(); fName = name; fBuf = null; fAB = null; fDecoding = null;
     fAB = fetch('music/' + FULL[name][0] + '?v=2').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(e => { lastErr = 'full: ' + e.message; return null; });
-    if (ctx) fullDecode();
+    fullDecode(); /* decode now, during the page load (2026-12-04, Jeffry: after a level switch the song sometimes came late). A context made before any touch starts suspended, but it can decode; the first touch only resumes it. Before, decoding waited for that touch and a long song took a second or more on iPhone, so the first ride began in silence */
   }
-  function fullDecode() { // decodeAudioData needs the context, which exists only after the first touch
+  function fullDecode() { // decodeAudioData needs a context (it may still be suspended)
     if (fDecoding || !fName || !ensureCtx()) return fDecoding; const name = fName;
     fDecoding = fAB.then(ab => ab && new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej))).then(b => { if (fName === name) fBuf = b; return b; }).catch(e => { lastErr = 'full decode: ' + (e && e.message); return null; });
     return fDecoding;
