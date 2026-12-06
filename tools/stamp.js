@@ -7,7 +7,7 @@ const fs = require('fs'), f = process.argv[2] || 'index.html', d = new Date(), p
   for (const j of ['music.js', 'editor.js']) if (fs.existsSync(j)) try { new vm.Script(fs.readFileSync(j, 'utf8'), { filename: j }); } catch (e) { bad.push(j + ': ' + e.message); }
   if (bad.length) { console.error('SYNTAX ERROR, not stamped:\n' + bad.join('\n')); process.exit(1); }
 }
-const t = `${p(d.getMonth() + 1)}/${p(d.getDate())}/${String(d.getFullYear()).slice(2)}`; // short (Jeffry 2026-12-05): v.291 12/05/26
+const t = `${p(d.getMonth() + 1)}/${p(d.getDate())}/${String(d.getFullYear()).slice(2)} ${p(d.getHours())}:${p(d.getMinutes())}`; // short (Jeffry 2026-12-05): v.291 12/05/26 18:40
 let n = ''; try { n = 'v.' + (+require('child_process').execSync('git rev-list --count HEAD').toString().trim() + 1) + ' '; } catch (e) {}
 const s = fs.readFileSync(f, 'utf8');
 let o = s.replace(/(<div id="build">)[^<]*(<\/div>)/, `$1${n}${t}$2`);
