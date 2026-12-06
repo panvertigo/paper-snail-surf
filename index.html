@@ -103,7 +103,7 @@ body.noui #timer,body.noui #tl,body.noui #build,body.noui #board,body.noui #lb,b
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">v.301 12/06/26 01:03</div>
+<div id="build">v.302 12/06/26 01:11</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -2678,10 +2678,11 @@ function steerSign(dx) {
 // Sweaty taps (Jeffry 2026-12-06: a double tap jerked the snail and killed the speed): a damp fingertip skids as it lands, and the skid read as a fast swipe
 // (up to 2.5x with swipe acceleration) and set the air strafe. Now the first TAP_HOLD ms of a touch are held back while it is still near where it landed:
 // if the touch ends there it was a tap and the skid is dropped; if it goes on, the held turn is applied at once (no acceleration) and the swipe carries on as before.
-const TAP_HOLD = 80, TAP_SLOP = 30; let holdR = 0, holdDx = 0, holding = false;
+const TAP_HOLD = 80, TAP_SLOP = 30; let holdR = 0, holdDx = 0, holding = false, pendR = 0; // pendR: the held turn, blended in over about 0.1 s once the touch is a swipe (applying it in one frame snapped the view, Jeffry 2026-12-06)
+function pendFrame(dt) { if (!pendR) return; const r = Math.abs(pendR) < 1e-4 ? pendR : pendR * Math.min(1, dt / 0.045); turn(r); pendR -= r; }
 function inputMove(x, t) {
-  if (holding) { if (t - downT < TAP_HOLD && Math.abs(x - anchorX) < TAP_SLOP) { const d = Math.max(-LIFT_MAXDX, Math.min(LIFT_MAXDX, x - lastX)), dd = Math.max(4, t - lastT); lastX = x; lastT = t; moved += Math.abs(d); pxSpeed += (Math.abs(d) / dd - pxSpeed) * 0.5; holdR += -d * P.sens * (1 + accAmt * Math.max(0, Math.min(1, (pxSpeed - ACC_V0) / (ACC_V1 - ACC_V0)))); holdDx += d; return; } /* held with the same gain a swipe gets, so a real swipe turns exactly as before, only a moment later */
-    holding = false; if (holdR) { turn(holdR); applied.push({ t, r: holdR }); steerSign(holdDx); } holdR = 0; holdDx = 0; }
+  if (holding) { if (t - downT < TAP_HOLD && Math.abs(x - anchorX) < TAP_SLOP) { const raw = x - lastX, d = Math.max(-12, Math.min(12, raw)), dd = Math.max(4, t - lastT); lastX = x; lastT = t; moved += Math.abs(raw); pxSpeed += (Math.min(Math.abs(raw), 12) / dd - pxSpeed) * 0.5; holdR += -d * P.sens; holdDx += d; return; } /* held at plain sensitivity, no acceleration, each jump capped at 12 px: a damp skid is a sudden jump, never magnified (Jeffry 2026-12-06) */
+    holding = false; if (holdR) { pendR += holdR; applied.push({ t, r: holdR, flush: true }); steerSign(holdDx); } holdR = 0; holdDx = 0; }
   const dx = Math.max(-LIFT_MAXDX, Math.min(LIFT_MAXDX, x - lastX)), dt = Math.max(4, t - lastT); lastX = x; lastT = t; moved += Math.abs(dx);
   if (turnMode === 'joy') {
     let off = x - anchorX; if (off > JOY_RANGE) anchorX = x - (off = JOY_RANGE); else if (off < -JOY_RANGE) anchorX = x - (off = -JOY_RANGE);
@@ -2727,7 +2728,7 @@ cv.addEventListener('pointermove', e => {
 const up = e => {
   if (e.pointerId !== pid) return;
   const tap = e.type === 'pointerup' && e.timeStamp - downT < 250 && Math.abs(e.clientX - anchorX) < TAP_SLOP + 5 && Math.abs(e.clientY - anchorY) < TAP_SLOP + 5; // short, and it ended near where it landed (a damp skid still counts)
-  for (const a of applied) if (tap || e.timeStamp - a.t < LIFT_UNDO) turn(-a.r); // undo the slip as the thumb leaves the glass (a tap: undo all of it)
+  for (const a of applied) if (tap || e.timeStamp - a.t < LIFT_UNDO) { if (a.flush) { turn(-(a.r - pendR)); pendR = 0; } else turn(-a.r); } // undo the slip as the thumb leaves the glass (a tap: undo all of it; a held turn still blending in: only the part already applied)
   applied.length = 0; holding = false; holdR = 0; holdDx = 0; // a tap's held-back skid is simply dropped
   if (tap && !startedRun) { // a short still tap: two of them in a row light the rocket
     if (e.timeStamp - tapT < 350 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 70) { tapT = -1e9; lightRocket(); } else { tapT = e.timeStamp; tapX = e.clientX; tapY = e.clientY; }
@@ -3113,7 +3114,7 @@ let hudT = 0, progT = 0; const CAMQ = Q.get('cam') ? Q.get('cam').split(',').map
 const SLOWMO = Math.max(0.02, Math.min(1, parseFloat(Q.get('slow')) || 1)); // ?slow=0.15 plays everything at 15 percent speed (to inspect animations)
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000) * SLOWMO; { const raw = now - last; if (ADAPT && raw < 100 && !document.hidden) adaptMs += (raw - adaptMs) * 0.06; if (ADAPT && now - adaptT > 400) { adaptT = now; /* adaptive resolution: if frames stay slow, draw fewer pixels (a visible stutter fix on weak GPUs); creep back up when there is headroom */ if (adaptMs > 22) { adaptN++; adaptOK = 0; } else if (adaptMs < 13) { adaptOK++; adaptN = 0; } else if (adaptMs < 18) { adaptOK += 0.6; adaptN = 0; } else { adaptN = 0; adaptOK = 0; } /* 13-18 ms is a 60 Hz screen at full speed: climb back too, slower (about 17 s per step; it used to need under 13 ms, so a 60 Hz screen never climbed back) */ if (adaptN >= 4 && PR_SCALE > 0.6) { PR_SCALE = Math.max(0.6, PR_SCALE * 0.85); adaptN = 0; resize(); } else if (adaptOK >= 25 && PR_SCALE < 1) { PR_SCALE = Math.min(1, PR_SCALE * 1.1); adaptOK = 0; resize(); } } } last = now;
-  joyFrame(dt); rocketHud(now);
+  joyFrame(dt); pendFrame(dt); rocketHud(now);
   if (globalThis.EDIT && EDIT.active) { EDIT.frame(dt, now); requestAnimationFrame(frame); return; } // editor mode: free camera, no physics
   if (state === 'run' && mat.wait) { acc = 0; prevPos.copy(pos); } // the press frame itself: the arrival starts next frame
   else if (state === 'run') {
