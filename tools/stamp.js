@@ -7,10 +7,10 @@ const fs = require('fs'), f = process.argv[2] || 'index.html', d = new Date(), p
   for (const j of ['music.js', 'editor.js']) if (fs.existsSync(j)) try { new vm.Script(fs.readFileSync(j, 'utf8'), { filename: j }); } catch (e) { bad.push(j + ': ' + e.message); }
   if (bad.length) { console.error('SYNTAX ERROR, not stamped:\n' + bad.join('\n')); process.exit(1); }
 }
-const t = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-let n = ''; try { n = '#' + (+require('child_process').execSync('git rev-list --count HEAD').toString().trim() + 1) + ' '; } catch (e) {}
+const t = `${p(d.getMonth() + 1)}/${p(d.getDate())}/${String(d.getFullYear()).slice(2)}`; // short (Jeffry 2026-12-05): v.291 12/05/26
+let n = ''; try { n = 'v.' + (+require('child_process').execSync('git rev-list --count HEAD').toString().trim() + 1) + ' '; } catch (e) {}
 const s = fs.readFileSync(f, 'utf8');
-let o = s.replace(/(<div id="build">build )[^<]*(<\/div>)/, `$1${n}${t}$2`);
+let o = s.replace(/(<div id="build">)[^<]*(<\/div>)/, `$1${n}${t}$2`);
 if (f === 'index.html') { const { hash } = require('./board-build.js'); o = o.replace(/const PHYS_HASH = '[^']*'/, `const PHYS_HASH = '${hash}'`); if (!s.includes(`const PHYS_HASH = '${hash}'`)) console.log('physics changed: hash', hash, '- redeploy: npx supabase functions deploy board --no-verify-jwt --project-ref pgudahghhjjccijfeldy --use-api'); }
 if (o !== s) fs.writeFileSync(f, o);
 console.log('build stamp', n + t);
