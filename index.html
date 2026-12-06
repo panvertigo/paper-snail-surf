@@ -91,7 +91,7 @@ body.noui #timer,body.noui #tl,body.noui #build,body.noui #board,body.noui #lb,b
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">v.292 12/05/26</div>
+<div id="build">v.293 12/05/26</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -824,7 +824,7 @@ function step() {
     const dx = pos.x - fin.x, dz = pos.z - fin.z;
     const u = dx * fin.dir[0] + dz * fin.dir[2], v = dx * fin.right[0] + dz * fin.right[2];
     overPad = u > fin.u0 - 60 && u < fin.u1 && Math.abs(v) < fin.half && pos.y > fin.y - 150;
-    if (fin.cr) { const du = u - fin.cu, dv = v - fin.cv; if (du * du + dv * dv <= fin.cr * fin.cr && pos.y > fin.y - 150 && pos.y < fin.y + fin.ch) { finish(); return; } } // through the column of light = finish
+    if (fin.cr && u > fin.u0 - 800 && u < fin.u1 + 800 && Math.abs(v) < fin.half + 800 && pos.y > fin.y - 150 && pos.y < fin.y + 60000) { finish(); return; } // the pillar of light (2026-12-05, Jeffry: high flights over the pad were lost): anywhere over the pad plus 800 all round, up to 60,000 high, finishes the moment you enter it
     if (fin.cr && u >= fin.u1 && (ox - fin.x) * fin.dir[0] + (oz - fin.z) * fin.dir[2] < fin.u1 && Math.abs(v) < 2 * fin.half && pos.y > fin.y - 150) { finish(); return; } // flew clean over the pad: too fast is not a fall, it counts
     if (overPad && pos.y - P.r <= fin.y) { pos.y = fin.y + P.r; finish(); return; }
   }
@@ -1796,12 +1796,19 @@ function buildScene() { // (re)builds every course-dependent mesh from ramps / r
     padFx.length = 0; const half = fin.half, at = (u, v) => [fin.x + fin.dir[0] * u + fin.right[0] * v, fin.z + fin.dir[2] * u + fin.right[2] * v];
     const cnv = (w, h, f, rep) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
     const glowMat = (map, color, op) => new THREE.MeshBasicMaterial({ map, color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    { // finish: a column of warm light over the pad's left side, a soft pool on the floor, motes drifting up
-      const aw = half * 1.3, cx = -half * 0.35, p0 = at(fin.u0 + (fin.u1 - fin.u0) * 0.45, cx), R = Math.min(aw * 0.32, 520), H = 7000;
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 1.25, H, 32, 1, true), glowMat(cnv(8, 128, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.6, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0.85)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }), 0xffc766, 0.3)); col.position.set(p0[0], fin.y + H / 2, p0[1]); addObj(col);
-      const core = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.35, R * 0.45, H, 20, 1, true), col.material.clone()); core.material.opacity = 0.4; core.position.copy(col.position); addObj(core);
-      const pool = new THREE.Mesh(new THREE.CircleGeometry(R * 2.4, 48), glowMat(glowTexA(), 0xffd98a, 0.9)); pool.rotation.x = -Math.PI / 2; pool.position.set(p0[0], fin.y + 4, p0[1]); addObj(pool);
-      padFx.push((dt, now) => { const k = 0.85 + 0.15 * Math.sin(now / 900); col.material.opacity = 0.3 * k; pool.material.opacity = 0.9 * k; core.scale.set(1 + 0.08 * Math.sin(now / 500), 1, 1 + 0.08 * Math.sin(now / 500)); });
+    { // finish: one pillar of light exactly as big as the finish zone (the pad plus 800 all round, 60,000 high: enter it anywhere and you are done), a glowing pad edge so the landing reads from far away
+      const M = 800, PH = 60000, w = half + M, u0 = fin.u0 - M, u1 = fin.u1 + M, pts = [[u0, -w], [u1, -w], [u1, w], [u0, w]].map(q => at(q[0], q[1])), P = [], UV = [];
+      for (let k = 0; k < 4; k++) { const A = pts[k], B = pts[(k + 1) % 4], L = Math.hypot(B[0] - A[0], B[1] - A[1]); /* outward-facing walls only, so you never look through two layers */
+        P.push(A[0], fin.y, A[1], B[0], fin.y, B[1], B[0], fin.y + PH, B[1], A[0], fin.y, A[1], B[0], fin.y + PH, B[1], A[0], fin.y + PH, A[1]); UV.push(0, 0, L, 0, L, 1, 0, 0, L, 1, 0, 1); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+      const pm = new THREE.ShaderMaterial({ uniforms: { t: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide, fog: false, /* only the far walls: one layer from outside, and still visible from inside */
+        vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform float t; varying vec2 vU; void main(){ float h = vU.y; float a = pow(1.0 - h, 2.2) * 0.2 + 0.035; float band = 0.5 + 0.5 * sin(h * 260.0 - t * 3.0); a *= 0.75 + 0.25 * band; vec3 c = mix(vec3(1.0, 0.86, 0.5), vec3(1.0, 0.95, 0.85), h); gl_FragColor = vec4(c * a, 1.0); }' });
+      const pillar = new THREE.Mesh(g, pm); pillar.frustumCulled = false; pillar.renderOrder = 6; addObj(pillar);
+      const edgeM = new THREE.MeshBasicMaterial({ color: 0xffe08a, fog: false }), ec = [[fin.u0, -half, fin.u1, -half], [fin.u1, -half, fin.u1, half], [fin.u1, half, fin.u0, half], [fin.u0, half, fin.u0, -half]];
+      for (const [a0, b0, a1, b1] of ec) { const A = at(a0, b0), B = at(a1, b1), L = Math.hypot(B[0] - A[0], B[1] - A[1]), e = new THREE.Mesh(new THREE.BoxGeometry(160, 50, L + 160), edgeM); e.position.set((A[0] + B[0]) / 2, fin.y + 25, (A[1] + B[1]) / 2); e.rotation.y = Math.atan2(B[0] - A[0], B[1] - A[1]); addObj(e); }
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, fin.u1 - fin.u0), glowMat(glowTexA(), 0xffd98a, 0.55)); pool.rotation.x = -Math.PI / 2; pool.rotation.z = -fin.h; { const c = at((fin.u0 + fin.u1) / 2, 0); pool.position.set(c[0], fin.y + 4, c[1]); } addObj(pool);
+      padFx.push((dt, now) => { pm.uniforms.t.value = now / 1000; pool.material.opacity = 0.45 + 0.1 * Math.sin(now / 900); });
     }
     { // cannon: a flat teal whirl on the pad's right side and a column of chevrons rising from it (a different colour and motion from the finish light), tilted toward the start
       const cw = half * 0.7, cv = half * 0.65, pp = at(fin.u0 + (fin.u1 - fin.u0) * 0.45, cv), R = Math.min(cw * 0.46, 600), teal = 0x6fe3d2;
@@ -2747,7 +2754,7 @@ addEventListener('keyup', e => {
 // The phone sends a finished run's inputs (one entry per tick); the server (Supabase project paper-snail-surf, Edge Function 'board') replays them with this same physics
 // (tools/board-build.js copies it) and records the time it gets, so a faked time cannot get on. Boards are per course file, physics version and air grip.
 // Names: a phone gets a secret 12-letter code the first time it picks a name; the code owns the name forever and brings it back on another phone (shown in settings).
-const PHYS_HASH = 'q7c82v'; /* written by tools/stamp.js: must match supabase/functions/board/physics.js */
+const PHYS_HASH = 'nqfa95'; /* written by tools/stamp.js: must match supabase/functions/board/physics.js */
 var Board = (() => { /* var: toStart() may run before this line on load */
   const URL = 'https://pgudahghhjjccijfeldy.supabase.co', KEY = 'sb_publishable_FfmPI9OmB0qHfCrtwLyHvg_Kus-hdk2'; /* publishable key: public by design, the tables are closed to it */
   const c = globalThis.SURF_COURSE || '', edit = /^#edit/.test(location.hash);

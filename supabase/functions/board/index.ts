@@ -3,6 +3,7 @@
 //   claim  { key, tag }  -> { tag }   ties a typed name to a phone's secret code, forever (the code is the recovery code: typing it on another phone brings the name back)
 //   whoami { key }       -> { tag }   (null when the code has no name yet)
 //   submit { key, course, ch, ph, aa, yaw, t, f } -> { ms, rank, total, best }
+//   migrate { key, from } -> { moved, kept, bad }   after a physics change: replays every run of physics `from` with the new physics onto the new boards
 //     The run is replayed here with the game's own physics (physics.js, copied from index.html by tools/board-build.js) and the time comes from that replay, never from the phone.
 //     course: a levels/<name>.json file name, or 'L5' (built in). ch: hash of the course file, ph: physics hash; both must match what is live, else the phone is out of date.
 //     yaw: heading at the first tick (you may turn before the start). t: turn per tick (radians x 1e5, integers), f: per tick (touch+1) + 3*(key+1) + 9*boost; both run-length coded: v, or [v, n] for n repeats.
@@ -81,6 +82,25 @@ Deno.serve(async req => {
     if (!old || q.ms < old.ms) { const { error } = await db.from('runs').upsert({ board, key_hash: kh, ms: q.ms, ticks: Math.round(q.ms / 10) + 1, replay: null, ghost: g, src: 'import', created_at: new Date().toISOString() }); if (error) return out({ error: 'could not save' }, 500); }
     const { data: rk } = await db.rpc('board_rank_of', { b: board, t: me.tag }); const row = rk && rk[0] || {};
     return out({ ms: row.ms, rank: row.rank, total: row.total, board });
+  }
+  if (q.op === 'migrate') { // after a physics change: every run on the old physics' boards is replayed with the new physics and carried over with the time that replay gives (idempotent, nothing typed is trusted). Imported runs (no inputs) carry over unchanged.
+    if (typeof q.from !== 'string' || !/^[a-z0-9]{3,12}$/.test(q.from) || q.from === PHYS) return out({ error: 'bad from' }, 400);
+    if (await limited('migrate', 20, 60)) return out({ error: 'slow down' }, 429);
+    const { data: rows } = await db.from('runs').select('board, key_hash, ms, ticks, replay, ghost, src').like('board', '%|' + q.from + '|%').limit(5000);
+    let moved = 0, kept = 0, bad = 0;
+    for (const r0 of rows || []) {
+      const [c, ch, , aa] = r0.board.split('|'), board = c + '|' + ch + '|' + PHYS + '|' + aa;
+      let row = null;
+      if (r0.replay) {
+        let stage, level; if (c === 'L5') { level = 5; stage = undefined; } else { const text = await course(c); if (!text) { bad++; continue; } stage = JSON.parse(text); level = 'custom'; if (fnv(JSON.stringify(stage)) !== ch) { bad++; continue; } }
+        const T = unrle(r0.replay.t), F = unrle(r0.replay.f); if (!T || !F) { bad++; continue; }
+        const r = replay(stage, level, +aa, r0.replay.yaw, T, F); if (r.err) { bad++; continue; }
+        row = { board, key_hash: r0.key_hash, ms: r.ms, ticks: r.ticks, replay: r0.replay, ghost: r.ghost, src: 'replay' }; if (r.sect) await saveSectors(board, r0.key_hash, r.sect, 'replay');
+      } else row = { board, key_hash: r0.key_hash, ms: r0.ms, ticks: r0.ticks, replay: null, ghost: r0.ghost, src: r0.src };
+      const { data: old } = await db.from('runs').select('ms').eq('board', board).eq('key_hash', r0.key_hash).maybeSingle();
+      if (!old || row.ms < old.ms) { const { error } = await db.from('runs').upsert(Object.assign(row, { created_at: new Date().toISOString() })); if (error) { bad++; continue; } moved++; } else kept++;
+    }
+    return out({ moved, kept, bad, of: (rows || []).length });
   }
   if (q.op === 'claim') {
     const { data: me } = await db.from('players').select('tag').eq('key_hash', kh).maybeSingle(); if (me) return out({ tag: me.tag }); // already named: names are forever

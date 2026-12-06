@@ -2,7 +2,7 @@
 // physics, and reports the first tick each run enters a candidate pillar (over the whole pad plus a margin, up to 60,000 high) against its real finish tick.
 // usage: node tools/finish-check.js [margin=500] [height=60000]
 const fs = require('fs'), path = require('path'), H = require('../verifier/harness.js');
-const src = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), KEY = src.match(/sb_publishable_[A-Za-z0-9_-]+/)[0], PH = src.match(/const PHYS_HASH = '([^']*)'/)[1], URL = 'https://pgudahghhjjccijfeldy.supabase.co';
+const src = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), KEY = src.match(/sb_publishable_[A-Za-z0-9_-]+/)[0], PH = process.env.PH || src.match(/const PHYS_HASH = '([^']*)'/)[1], URL = 'https://pgudahghhjjccijfeldy.supabase.co';
 const M = +(process.argv[2] || 500), HT = +(process.argv[3] || 60000), START_DROP = 1600;
 const rpc = async (fn, args) => { const r = await fetch(URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify(args) }); return r.ok ? r.json() : []; };
 function fnv(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); }
