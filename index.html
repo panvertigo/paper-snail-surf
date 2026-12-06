@@ -103,7 +103,7 @@ body.noui #timer,body.noui #tl,body.noui #build,body.noui #board,body.noui #lb,b
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">v.300 12/06/26 00:14</div>
+<div id="build">v.301 12/06/26 01:03</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -2675,7 +2675,13 @@ function steerSign(dx) {
   if (!cmd.touch) { if (Math.abs(steerAcc) > 0.5) cmd.touch = Math.sign(steerAcc); } // sums sub-pixel moves: a slow or coalesced swipe turned the snail (cmd.turn) but never set the strafe, so it rotated without swerving
   else if (steerAcc * cmd.touch < -STEER_FLIP) cmd.touch = -cmd.touch;
 }
+// Sweaty taps (Jeffry 2026-12-06: a double tap jerked the snail and killed the speed): a damp fingertip skids as it lands, and the skid read as a fast swipe
+// (up to 2.5x with swipe acceleration) and set the air strafe. Now the first TAP_HOLD ms of a touch are held back while it is still near where it landed:
+// if the touch ends there it was a tap and the skid is dropped; if it goes on, the held turn is applied at once (no acceleration) and the swipe carries on as before.
+const TAP_HOLD = 80, TAP_SLOP = 30; let holdR = 0, holdDx = 0, holding = false;
 function inputMove(x, t) {
+  if (holding) { if (t - downT < TAP_HOLD && Math.abs(x - anchorX) < TAP_SLOP) { const d = Math.max(-LIFT_MAXDX, Math.min(LIFT_MAXDX, x - lastX)), dd = Math.max(4, t - lastT); lastX = x; lastT = t; moved += Math.abs(d); pxSpeed += (Math.abs(d) / dd - pxSpeed) * 0.5; holdR += -d * P.sens * (1 + accAmt * Math.max(0, Math.min(1, (pxSpeed - ACC_V0) / (ACC_V1 - ACC_V0)))); holdDx += d; return; } /* held with the same gain a swipe gets, so a real swipe turns exactly as before, only a moment later */
+    holding = false; if (holdR) { turn(holdR); applied.push({ t, r: holdR }); steerSign(holdDx); } holdR = 0; holdDx = 0; }
   const dx = Math.max(-LIFT_MAXDX, Math.min(LIFT_MAXDX, x - lastX)), dt = Math.max(4, t - lastT); lastX = x; lastT = t; moved += Math.abs(dx);
   if (turnMode === 'joy') {
     let off = x - anchorX; if (off > JOY_RANGE) anchorX = x - (off = JOY_RANGE); else if (off < -JOY_RANGE) anchorX = x - (off = -JOY_RANGE);
@@ -2708,7 +2714,7 @@ cv.addEventListener('pointerdown', e => {
   if (Board.watching()) { Board.watchStop(); return; } /* a tap ends a replay */
   if (pid !== null) return;
   if (intro.on) { intro.on = false; showMsg(START_MSG); return; } // tap skips the flyover, never drops in blind
-  pid = e.pointerId; lastX = anchorX = e.clientX; lastT = downT = e.timeStamp; anchorY = e.clientY; fingerDown = true; steerAcc = 0; pxSpeed = 0; moved = 0; joyOff = 0; applied.length = 0; startedRun = state !== 'run';
+  pid = e.pointerId; lastX = anchorX = e.clientX; lastT = downT = e.timeStamp; anchorY = e.clientY; fingerDown = true; steerAcc = 0; pxSpeed = 0; moved = 0; joyOff = 0; applied.length = 0; startedRun = state !== 'run'; holding = turnMode !== 'joy'; holdR = 0; holdDx = 0;
   if (state === 'ready') { state = 'run'; showMsg(''); }
   else if (state === 'done') resetRun();
 });
@@ -2720,9 +2726,10 @@ cv.addEventListener('pointermove', e => {
 });
 const up = e => {
   if (e.pointerId !== pid) return;
-  for (const a of applied) if (e.timeStamp - a.t < LIFT_UNDO) turn(-a.r); // undo the slip as the thumb leaves the glass
-  applied.length = 0;
-  if (e.type === 'pointerup' && !startedRun && e.timeStamp - downT < 220 && moved < 12) { // a short still tap: two of them in a row light the rocket
+  const tap = e.type === 'pointerup' && e.timeStamp - downT < 250 && Math.abs(e.clientX - anchorX) < TAP_SLOP + 5 && Math.abs(e.clientY - anchorY) < TAP_SLOP + 5; // short, and it ended near where it landed (a damp skid still counts)
+  for (const a of applied) if (tap || e.timeStamp - a.t < LIFT_UNDO) turn(-a.r); // undo the slip as the thumb leaves the glass (a tap: undo all of it)
+  applied.length = 0; holding = false; holdR = 0; holdDx = 0; // a tap's held-back skid is simply dropped
+  if (tap && !startedRun) { // a short still tap: two of them in a row light the rocket
     if (e.timeStamp - tapT < 350 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 70) { tapT = -1e9; lightRocket(); } else { tapT = e.timeStamp; tapX = e.clientX; tapY = e.clientY; }
   }
   steerAcc = 0; joyOff = 0; pid = null; cmd.touch = 0; cmd.pitch = 0; fingerDown = false;
