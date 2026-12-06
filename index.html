@@ -103,7 +103,7 @@ body.noui #timer,body.noui #tl,body.noui #build,body.noui #board,body.noui #lb,b
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">v.304 12/06/26 01:28</div>
+<div id="build">v.305 12/06/26 01:36</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -2683,7 +2683,7 @@ function steerSign(dx) {
 // Sweaty taps (Jeffry 2026-12-06: a double tap jerked the snail and killed the speed): a damp fingertip skids as it lands, and the skid read as a fast swipe
 // (up to 2.5x with swipe acceleration) and set the air strafe. Now the first TAP_HOLD ms of a touch are held back while it is still near where it landed:
 // if the touch ends there it was a tap and the skid is dropped; if it goes on, the held turn is applied at once (no acceleration) and the swipe carries on as before.
-const TAP_HOLD = 80, TAP_SLOP = 30; let holdR = 0, holdDx = 0, holding = false, pendR = 0; // pendR: the held turn, blended in over about 0.1 s once the touch is a swipe (applying it in one frame snapped the view, Jeffry 2026-12-06)
+const TAP_HOLD = 40, TAP_SLOP = 30, TAP_END = 35; /* trimmed 2026-12-06 (was 80 ms with a blend): skids happen in the first instant of contact. TAP_END: a tap is a touch that ends within this many px of where it landed */ let holdR = 0, holdDx = 0, holding = false, pendR = 0; // pendR: the held turn, blended in over about 0.1 s once the touch is a swipe (applying it in one frame snapped the view, Jeffry 2026-12-06)
 // Finger off in the air (Jeffry 2026-12-06: putting the finger back on after a jump snapped and cost hundreds of u/s): the nose kept the angle it had on the ramp,
 // often 20-40 degrees off the flight path, and the first swipe bent the path onto it at once. Now, finger up and airborne, the nose eases onto the flight path
 // (about 0.2 s). It goes through turn(), like a swipe, so replays and the leaderboard check stay exact.
@@ -2695,8 +2695,8 @@ function airEase(dt) {
 }
 function pendFrame(dt) { if (!pendR) return; const r = Math.abs(pendR) < 1e-4 ? pendR : pendR * Math.min(1, dt / 0.045); turn(r); pendR -= r; }
 function inputMove(x, t) {
-  if (holding) { if (t - downT < TAP_HOLD && Math.abs(x - anchorX) < TAP_SLOP) { const raw = x - lastX, d = Math.max(-12, Math.min(12, raw)), dd = Math.max(4, t - lastT); lastX = x; lastT = t; moved += Math.abs(raw); pxSpeed += (Math.min(Math.abs(raw), 12) / dd - pxSpeed) * 0.5; holdR += -d * P.sens; holdDx += d; return; } /* held at plain sensitivity, no acceleration, each jump capped at 12 px: a damp skid is a sudden jump, never magnified (Jeffry 2026-12-06) */
-    holding = false; if (holdR) { pendR += holdR; applied.push({ t, r: holdR, flush: true }); steerSign(holdDx); } holdR = 0; holdDx = 0; }
+  if (holding) { if (t - downT < TAP_HOLD && Math.abs(x - anchorX) < TAP_SLOP) { const raw = x - lastX, d = Math.max(-12, Math.min(12, raw)), dd = Math.max(4, t - lastT); lastX = x; lastT = t; moved += Math.abs(raw); pxSpeed += (Math.abs(d) / dd - pxSpeed) * 0.5; holdR += -d * P.sens * (1 + accAmt * Math.max(0, Math.min(1, (pxSpeed - ACC_V0) / (ACC_V1 - ACC_V0)))); holdDx += d; return; } /* held with the normal swipe gain, but any single jump counts as 12 px at most: a damp skid is a sudden jump and is never magnified */
+    holding = false; if (holdR) { turn(holdR); applied.push({ t, r: holdR }); steerSign(holdDx); } holdR = 0; holdDx = 0; } /* applied at once (the 0.1 s blend added lag) */
   const dx = Math.max(-LIFT_MAXDX, Math.min(LIFT_MAXDX, x - lastX)), dt = Math.max(4, t - lastT); lastX = x; lastT = t; moved += Math.abs(dx);
   if (turnMode === 'joy') {
     let off = x - anchorX; if (off > JOY_RANGE) anchorX = x - (off = JOY_RANGE); else if (off < -JOY_RANGE) anchorX = x - (off = -JOY_RANGE);
@@ -2741,7 +2741,7 @@ cv.addEventListener('pointermove', e => {
 });
 const up = e => {
   if (e.pointerId !== pid) return;
-  const tap = e.type === 'pointerup' && e.timeStamp - downT < 250 && Math.abs(e.clientX - anchorX) < TAP_SLOP + 5 && Math.abs(e.clientY - anchorY) < TAP_SLOP + 5; // short, and it ended near where it landed (a damp skid still counts)
+  const tap = e.type === 'pointerup' && e.timeStamp - downT < 250 && Math.abs(e.clientX - anchorX) < TAP_END && Math.abs(e.clientY - anchorY) < TAP_END; // short, and it ended near where it landed (a damp skid still counts)
   for (const a of applied) if (tap || e.timeStamp - a.t < LIFT_UNDO) { if (a.flush) { turn(-(a.r - pendR)); pendR = 0; } else turn(-a.r); } // undo the slip as the thumb leaves the glass (a tap: undo all of it; a held turn still blending in: only the part already applied)
   applied.length = 0; holding = false; holdR = 0; holdDx = 0; // a tap's held-back skid is simply dropped
   if (tap && !startedRun) { // a short still tap: two of them in a row light the rocket
