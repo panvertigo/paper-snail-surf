@@ -25,6 +25,7 @@ function okTag(t) {
 }
 async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('surf:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
 function fnv(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); }
+function rle(a) { const o = []; for (let i = 0; i < a.length;) { let j = i; while (j < a.length && a[j] === a[i]) j++; o.push(j - i > 1 ? [a[i], j - i] : a[i]); i = j; } return o; }
 function unrle(a) { const o = []; if (!Array.isArray(a)) return null; for (const x of a) { if (Array.isArray(x)) { const [v, n] = x; if (!Number.isInteger(v) || !Number.isInteger(n) || n < 1 || o.length + n > MAX_TICKS) return null; for (let i = 0; i < n; i++) o.push(v); } else if (Number.isInteger(x)) { o.push(x); if (o.length > MAX_TICKS) return null; } else return null; } return o; }
 
 const courseCache = new Map(); // name -> { at, text }
@@ -47,7 +48,7 @@ async function saveSectors(board, kh, sect, src) { // your best of each sector o
   const rows = sect.map((cs, s) => ({ board, s, key_hash: kh, cs, src, created_at: new Date().toISOString() })).filter(o => o.cs > 0 && (have[o.s] === undefined || o.cs < have[o.s]));
   if (rows.length) await db.from('sector_best').upsert(rows);
 }
-function replay(stage, level, aa, yaw, T, F) { // -> { ms, ticks, ghost, sect } or { err }. sect: the three sector times in hundredths, timed exactly as the game's sectTick does
+function replay(stage, level, aa, yaw, T, F, early = false) { // early (migrate only): a run may finish before its last input (a bigger finish); it is cut there // -> { ms, ticks, ghost, sect } or { err }. sect: the three sector times in hundredths, timed exactly as the game's sectTick does
   globalThis.SURF_LEVEL = level; globalThis.SURF_STAGE = stage;
   const G = makeSim(); G.P.airaccel = aa; G.spawnOn(0);
   if (!G.stageMeta().dsts) G.pos.y += START_DROP; // same start as toStart() in the game
@@ -56,7 +57,7 @@ function replay(stage, level, aa, yaw, T, F) { // -> { ms, ticks, ghost, sect } 
   for (let i = 0; i < T.length; i++) {
     const f = F[i]; G.cmd.turn = T[i] / 1e5; G.cmd.touch = f % 3 - 1; G.cmd.key = Math.floor(f / 3) % 3 - 1; G.cmd.boost = f >= 9 ? 1 : 0;
     G.step(); const s = G.state();
-    if (s === 'done') { if (i !== T.length - 1) return { err: 'finished early' }; const sect = SL.length === 2 && cross.length === 2 ? [cross[0], cross[1] - cross[0], i - cross[1]] : null; return { ms: i * 10, ticks: T.length, ghost, sect }; }
+    if (s === 'done') { if (i !== T.length - 1 && !early) return { err: 'finished early' }; const sect = SL.length === 2 && cross.length === 2 ? [cross[0], cross[1] - cross[0], i - cross[1]] : null; return { ms: i * 10, ticks: i + 1, cut: i + 1, ghost, sect }; }
     if (s !== 'run') return { err: 'fell at tick ' + i };
     if (cross.length < SL.length && sectPassed(G.ramps, SL[cross.length], G.lastTouched(), G.pos)) cross.push(i + 1); /* the game's clock reads (i + 1) ticks here */
     if (++n % 10 === 0) { const c = G.contact() || [0, 1, 0]; ghost.push(Math.round(G.pos.x), Math.round(G.pos.y), Math.round(G.pos.z), Math.round(c[0] * 100), Math.round(c[1] * 100), Math.round(c[2] * 100)); }
@@ -87,20 +88,20 @@ Deno.serve(async req => {
     if (typeof q.from !== 'string' || !/^[a-z0-9]{3,12}$/.test(q.from) || q.from === PHYS) return out({ error: 'bad from' }, 400);
     if (await limited('migrate', 20, 60)) return out({ error: 'slow down' }, 429);
     const { data: rows } = await db.from('runs').select('board, key_hash, ms, ticks, replay, ghost, src').like('board', '%|' + q.from + '|%').limit(5000);
-    let moved = 0, kept = 0, bad = 0;
+    let moved = 0, kept = 0, bad = 0; const errs = [];
     for (const r0 of rows || []) {
       const [c, ch, , aa] = r0.board.split('|'), board = c + '|' + ch + '|' + PHYS + '|' + aa;
       let row = null;
       if (r0.replay) {
         let stage, level; if (c === 'L5') { level = 5; stage = undefined; } else { const text = await course(c); if (!text) { bad++; continue; } stage = JSON.parse(text); level = 'custom'; if (fnv(JSON.stringify(stage)) !== ch) { bad++; continue; } }
         const T = unrle(r0.replay.t), F = unrle(r0.replay.f); if (!T || !F) { bad++; continue; }
-        const r = replay(stage, level, +aa, r0.replay.yaw, T, F); if (r.err) { bad++; continue; }
-        row = { board, key_hash: r0.key_hash, ms: r.ms, ticks: r.ticks, replay: r0.replay, ghost: r.ghost, src: 'replay' }; if (r.sect) await saveSectors(board, r0.key_hash, r.sect, 'replay');
+        const r = replay(stage, level, +aa, r0.replay.yaw, T, F, true); if (r.err) { bad++; errs.push(r.err); continue; }
+        row = { board, key_hash: r0.key_hash, ms: r.ms, ticks: r.ticks, replay: { yaw: r0.replay.yaw, t: rle(T.slice(0, r.cut)), f: rle(F.slice(0, r.cut)) }, ghost: r.ghost, src: 'replay' }; if (r.sect) await saveSectors(board, r0.key_hash, r.sect, 'replay');
       } else row = { board, key_hash: r0.key_hash, ms: r0.ms, ticks: r0.ticks, replay: null, ghost: r0.ghost, src: r0.src };
       const { data: old } = await db.from('runs').select('ms').eq('board', board).eq('key_hash', r0.key_hash).maybeSingle();
       if (!old || row.ms < old.ms) { const { error } = await db.from('runs').upsert(Object.assign(row, { created_at: new Date().toISOString() })); if (error) { bad++; continue; } moved++; } else kept++;
     }
-    return out({ moved, kept, bad, of: (rows || []).length });
+    return out({ moved, kept, bad, of: (rows || []).length, errs: errs.slice(0, 5) });
   }
   if (q.op === 'claim') {
     const { data: me } = await db.from('players').select('tag').eq('key_hash', kh).maybeSingle(); if (me) return out({ tag: me.tag }); // already named: names are forever
