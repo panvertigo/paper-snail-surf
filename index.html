@@ -45,7 +45,7 @@ canvas{display:block;touch-action:none}
 #board button{padding:7px 12px;border:0;border-radius:8px;background:#3fc1c9;color:#000;font-size:14px;font-weight:600}
 #board small{color:#9fb0c8;font-size:12px}
 .btn{position:fixed;top:8px;width:40px;height:40px;border-radius:20px;border:0;background:#ffffff22;color:#fff;font-size:20px;backdrop-filter:blur(6px)}
-#gear{-webkit-appearance:none;appearance:none;margin:0;box-sizing:border-box;font-family:inherit;right:3px;top:41px;width:auto;height:25px;padding:0 10px;font-size:12px;line-height:23px;opacity:.85;text-shadow:0 1px 4px #000a;background:#0000002e;border:1px solid #ffffff2e;border-radius:999px;backdrop-filter:none;-webkit-tap-highlight-color:transparent} /* the settings button: the record pill's twin (same size, same line, Jeffry 2026-12-05); its word ends on the 14 px right edge under the version text, the outline hangs past it (Jeffry 2026-12-06) */
+#gear{-webkit-appearance:none;appearance:none;margin:0;box-sizing:border-box;font-family:inherit;right:14px;top:41px;width:auto;height:25px;padding:0 10px;font-size:12px;line-height:23px;opacity:.85;text-shadow:0 1px 4px #000a;background:#0000002e;border:1px solid #ffffff2e;border-radius:999px;backdrop-filter:none;-webkit-tap-highlight-color:transparent} /* the settings button: the record pill's twin (same size, same line, Jeffry 2026-12-05); its outline ends on the 14 px right edge, under the end of the version text (Jeffry 2026-12-06) */
 #gear::before{content:'';position:absolute;inset:-8px -6px} /* a bigger touch target than it looks */
 #msg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:17px;line-height:1.4;background:#000a;padding:14px 18px;border-radius:12px;max-width:80vw;pointer-events:none}
 #msg b{font-size:22px}
@@ -103,7 +103,7 @@ body.noui #timer,body.noui #tl,body.noui #build,body.noui #board,body.noui #lb,b
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">v.299 12/06/26 00:12</div>
+<div id="build">v.300 12/06/26 00:14</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
