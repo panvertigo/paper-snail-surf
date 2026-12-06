@@ -103,7 +103,7 @@ body.noui #timer,body.noui #tl,body.noui #build,body.noui #board,body.noui #lb,b
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">v.302 12/06/26 01:11</div>
+<div id="build">v.303 12/06/26 01:18</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -2679,6 +2679,15 @@ function steerSign(dx) {
 // (up to 2.5x with swipe acceleration) and set the air strafe. Now the first TAP_HOLD ms of a touch are held back while it is still near where it landed:
 // if the touch ends there it was a tap and the skid is dropped; if it goes on, the held turn is applied at once (no acceleration) and the swipe carries on as before.
 const TAP_HOLD = 80, TAP_SLOP = 30; let holdR = 0, holdDx = 0, holding = false, pendR = 0; // pendR: the held turn, blended in over about 0.1 s once the touch is a swipe (applying it in one frame snapped the view, Jeffry 2026-12-06)
+// Finger off in the air (Jeffry 2026-12-06: putting the finger back on after a jump snapped and cost hundreds of u/s): the nose kept the angle it had on the ramp,
+// often 20-40 degrees off the flight path, and the first swipe bent the path onto it at once. Now, finger up and airborne, the nose eases onto the flight path
+// (about 0.2 s). It goes through turn(), like a swipe, so replays and the leaderboard check stay exact.
+function airEase(dt) {
+  if (state !== 'run' || mat.wait || pid !== null || contactN || loopFly || cmd.key) return;
+  const hs = Math.hypot(vel.x, vel.z); if (hs < 400) return;
+  let d = yaw + cmd.turn - Math.atan2(-vel.x, -vel.z); d -= Math.round(d / 6.2832) * 6.2832; if (Math.abs(d) < 0.002) return;
+  turn(-d * Math.min(1, dt / 0.07));
+}
 function pendFrame(dt) { if (!pendR) return; const r = Math.abs(pendR) < 1e-4 ? pendR : pendR * Math.min(1, dt / 0.045); turn(r); pendR -= r; }
 function inputMove(x, t) {
   if (holding) { if (t - downT < TAP_HOLD && Math.abs(x - anchorX) < TAP_SLOP) { const raw = x - lastX, d = Math.max(-12, Math.min(12, raw)), dd = Math.max(4, t - lastT); lastX = x; lastT = t; moved += Math.abs(raw); pxSpeed += (Math.min(Math.abs(raw), 12) / dd - pxSpeed) * 0.5; holdR += -d * P.sens; holdDx += d; return; } /* held at plain sensitivity, no acceleration, each jump capped at 12 px: a damp skid is a sudden jump, never magnified (Jeffry 2026-12-06) */
@@ -3114,7 +3123,7 @@ let hudT = 0, progT = 0; const CAMQ = Q.get('cam') ? Q.get('cam').split(',').map
 const SLOWMO = Math.max(0.02, Math.min(1, parseFloat(Q.get('slow')) || 1)); // ?slow=0.15 plays everything at 15 percent speed (to inspect animations)
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000) * SLOWMO; { const raw = now - last; if (ADAPT && raw < 100 && !document.hidden) adaptMs += (raw - adaptMs) * 0.06; if (ADAPT && now - adaptT > 400) { adaptT = now; /* adaptive resolution: if frames stay slow, draw fewer pixels (a visible stutter fix on weak GPUs); creep back up when there is headroom */ if (adaptMs > 22) { adaptN++; adaptOK = 0; } else if (adaptMs < 13) { adaptOK++; adaptN = 0; } else if (adaptMs < 18) { adaptOK += 0.6; adaptN = 0; } else { adaptN = 0; adaptOK = 0; } /* 13-18 ms is a 60 Hz screen at full speed: climb back too, slower (about 17 s per step; it used to need under 13 ms, so a 60 Hz screen never climbed back) */ if (adaptN >= 4 && PR_SCALE > 0.6) { PR_SCALE = Math.max(0.6, PR_SCALE * 0.85); adaptN = 0; resize(); } else if (adaptOK >= 25 && PR_SCALE < 1) { PR_SCALE = Math.min(1, PR_SCALE * 1.1); adaptOK = 0; resize(); } } } last = now;
-  joyFrame(dt); pendFrame(dt); rocketHud(now);
+  joyFrame(dt); pendFrame(dt); airEase(dt); rocketHud(now);
   if (globalThis.EDIT && EDIT.active) { EDIT.frame(dt, now); requestAnimationFrame(frame); return; } // editor mode: free camera, no physics
   if (state === 'run' && mat.wait) { acc = 0; prevPos.copy(pos); } // the press frame itself: the arrival starts next frame
   else if (state === 'run') {
