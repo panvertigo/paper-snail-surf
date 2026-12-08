@@ -103,7 +103,7 @@ body.noui #timer,body.noui #tl,body.noui #build,body.noui #board,body.noui #lb,b
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">v.305 12/06/26 01:36</div>
+<div id="build">v.306 12/08/26 18:58</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -701,14 +701,15 @@ function parkCarve() { // on the surface: velocity swings toward where you face 
 // you can cover the distance to its footprint in the time it takes to drop to its level. Flying over it, or flying a long arc at it, both count.
 function aboveRampAhead() {
   const hs = dhypot(vel.x, vel.z), vd = -vel.y;
-  for (let i = Math.max(ramps[lastTouched].stSt ?? 0, lastTouched - 1), i1 = Math.min(ramps.length - 1, lastTouched + (stageMeta.look ?? 12), ramps[lastTouched].stEnd ?? Infinity); i <= i1; i++) {
+  for (let i = Math.max(ramps[lastTouched].stSt ?? 0, lastTouched - 1), i1 = Math.min(ramps.length - 1, lastTouched + (stageMeta.look ?? ramps.length), ramps[lastTouched].stEnd ?? Infinity); i <= i1; i++) {
     const r = ramps[i], base = r.tube ? r.oy : Math.min(r.oy, r.ey), dy = pos.y - base;
     if (dy < -900) continue;
     const t = dy > 0 ? (vd + Math.sqrt(Math.max(0, vd * vd + 2 * P.g * dy))) / P.g : 0, reach = hs * Math.max(0, t) * 1.3 + 800; // 1.3: leaning nose up stretches an arc by about a third
     let dist;
     if (r.tube) { const T = r.tube; dist = Math.max(0, dhypot(pos.x - T.ox, pos.y - T.oy, pos.z - T.oz) - T.bound); }
     else { const L = local(r, pos.x, pos.z), du = L.u < 0 ? -L.u : L.u > r.L ? L.u - r.L : 0, dv = Math.max(0, Math.abs(L.v) - (r.W + 300)); dist = dhypot(du, dv); }
-    if (dist <= reach) return true;
+    /* far shortcuts (more than 12 pieces on) only count while you are heading their way, so a real fall still ends quickly */
+    if (dist <= reach && (i <= lastTouched + 12 || dist === 0 || vel.x * ((r.tube ? r.tube.ox : (r.sx + r.ex) / 2) - pos.x) + vel.z * ((r.tube ? r.tube.oz : (r.sz + r.ez) / 2) - pos.z) > 0)) return true;
   }
   return false;
 }
@@ -771,7 +772,7 @@ function step() {
     }
   }
 
-  const rL = ramps[lastTouched], i0 = Math.max(rL.stSt ?? 0, lastTouched - (stageMeta.back || 1)), i1 = Math.min(ramps.length - 1, lastTouched + (stageMeta.ahead || 10), rL.stEnd ?? Infinity); // wide window: a fast rider can skip several pieces and still land on a lower one; staged maps: only this stage's ramps (back: how far behind, for free-placed pairs ridden in any order)
+  const rL = ramps[lastTouched], i0 = Math.max(rL.stSt ?? 0, lastTouched - (stageMeta.back || 1)), i1 = Math.min(ramps.length - 1, lastTouched + (stageMeta.ahead || (stageMeta.look === undefined ? ramps.length : 10)), rL.stEnd ?? Infinity); // every ramp ahead is solid, so a long shortcut flight lands (stacked courses, which set look, keep 10); staged maps: only this stage's ramps (back: how far behind, for free-placed pairs ridden in any order)
   for (let i = i0; i <= i1; i++) {
     const r = ramps[i];
     if (r.tube) { tubeContact(r.tube, i); continue; }
@@ -781,7 +782,13 @@ function step() {
       const s = sd * L.v;
       if (s < -2 || s > r.W + EDGE) continue; // EDGE: the face plane carries on a little past the visible base, so a near miss of the outer edge still lands
       const F = face(r, sd, pos.y, L), n = F.n, d = F.d;
-      if (d < P.r && d > -60) {
+      let hit = d < P.r && d > -60;
+      if (d <= -60) { /* fast enough to jump the whole contact depth in one tick (above about 7,600 u/s into the face): did the step cross the face from outside? */
+        const d0 = face(r, sd, oy, local(r, ox, oz)).d;
+        if (d0 >= 0) { const k = d0 / (d0 - d), q = local(r, ox + (pos.x - ox) * k, oz + (pos.z - oz) * k); hit = q.u >= 0 && q.u <= r.L && sd * q.v >= -2 && sd * q.v <= r.W + EDGE; }
+        if (hit) face(r, sd, pos.y, L); /* FACE is shared: put this spot's normal back */
+      }
+      if (hit) {
         const push = P.r - d;
         pos.x += n[0] * push; pos.y += n[1] * push; pos.z += n[2] * push;
         const bn = vel.x * n[0] + vel.y * n[1] + vel.z * n[2];
@@ -2779,7 +2786,7 @@ addEventListener('keyup', e => {
 // The phone sends a finished run's inputs (one entry per tick); the server (Supabase project paper-snail-surf, Edge Function 'board') replays them with this same physics
 // (tools/board-build.js copies it) and records the time it gets, so a faked time cannot get on. Boards are per course file, physics version and air grip.
 // Names: a phone gets a secret 12-letter code the first time it picks a name; the code owns the name forever and brings it back on another phone (shown in settings).
-const PHYS_HASH = '176dsb8'; /* written by tools/stamp.js: must match supabase/functions/board/physics.js */
+const PHYS_HASH = '180wye2'; /* written by tools/stamp.js: must match supabase/functions/board/physics.js */
 var Board = (() => { /* var: toStart() may run before this line on load */
   const URL = 'https://pgudahghhjjccijfeldy.supabase.co', KEY = 'sb_publishable_FfmPI9OmB0qHfCrtwLyHvg_Kus-hdk2'; /* publishable key: public by design, the tables are closed to it */
   const c = globalThis.SURF_COURSE || '', edit = /^#edit/.test(location.hash);
