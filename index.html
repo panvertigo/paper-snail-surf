@@ -82,6 +82,10 @@ canvas{display:block;touch-action:none}
 #lifebtn{position:fixed;left:4px;bottom:70px;width:56px;height:124px;padding:0;border:0;background:none;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 #lifebtn i{position:absolute;left:10px;bottom:6px;width:5px;height:112px;border-radius:3px;background:#ffffff4d;overflow:hidden;box-shadow:0 1px 3px #0006;opacity:0;transition:opacity .5s}
 #lifebtn.intro i,#lifebtn.lit i{opacity:1;transition:opacity .08s}
+#boostbtn{position:fixed;left:50%;bottom:16px;width:150px;height:68px;margin-left:-75px;padding:0;border:0;background:none;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+#boostbtn i{position:absolute;left:47px;bottom:10px;width:56px;height:5px;border-radius:3px;background:#ffffff26;overflow:hidden;opacity:.55;transition:opacity .4s,transform .4s}
+#boostbtn i b{position:absolute;left:0;right:0;top:0;bottom:0;background:#7be495;transform-origin:left;opacity:.7}
+#boostbtn.lit i{opacity:1;transform:scaleY(1.8);transition:opacity .05s,transform .05s}
 #uibtn{position:fixed;left:4px;bottom:236px;width:56px;height:76px;padding:0;border:0;background:none;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 #uibtn i{position:absolute;left:10px;bottom:8px;width:5px;height:60px;border-radius:3px;background:#ffffff4d;box-shadow:0 1px 3px #0006;opacity:0;transition:opacity .5s}
 #uibtn.intro i,#uibtn.lit i{opacity:1;transition:opacity .08s}
@@ -103,7 +107,7 @@ body.noui #timer,body.noui #tl,body.noui #build,body.noui #board,body.noui #lb,b
 <body>
 <div id="timer">0.00</div>
 <div id="tl"><div id="best"></div><div id="wr"></div><div id="sect" hidden></div></div>
-<div id="build">v.306 12/08/26 18:58</div>
+<div id="build">v.307 12/08/26 23:10</div>
 <div id="board" hidden></div>
 <div id="lb" hidden></div>
 <div id="flow"><div id="flowbar"><i></i></div><div id="flowtxt"></div></div>
@@ -112,6 +116,7 @@ body.noui #timer,body.noui #tl,body.noui #build,body.noui #board,body.noui #lb,b
 <div id="rkt"><i></i><span></span></div>
 <div id="rkthint" hidden></div>
 <button class="btn" id="gear">Settings</button>
+<button id="boostbtn" aria-label="Boost"><i><b></b></i></button>
 <button id="uibtn" aria-label="Hide or show the UI"><i></i><span class="tag">Tap: hide UI</span></button>
 <button id="lifebtn" aria-label="Reset (hold or double tap)"><i><b></b></i><span class="tag">Hold or double tap: reset</span></button>
 <div id="settings" hidden>
@@ -2556,6 +2561,7 @@ function rocketHud(now) { // bar under the speed: burning = orange draining, rec
   else { fill = 1; col = '#7be495'; txt = ''; }
   const key = fill.toFixed(2) + col + txt; if (key === rktLast) return; rktLast = key;
   const b = el.firstChild; b.style.transform = 'scaleX(' + fill + ')'; b.style.background = col; el.lastChild.textContent = txt;
+  const bb = $('boostbtn').firstChild.firstChild; bb.style.transform = 'scaleX(' + fill + ')'; bb.style.background = col;
 }
 function hud() {
   // one line (Jeffry 2026-12-04): level, then how far you are (the best time lives in the record pill) and (until you have finished once) how far you have ever got
@@ -2724,6 +2730,12 @@ function lightRocket() { // double tap or B / space
   if (state !== 'run') return;
   if (rocket.cd > 0 || rocket.t >= 0) { rktDenied = performance.now(); return; }
   cmd.boost = 1; // no sound (Sfx.boost exists if wanted)
+}
+{ /* boost button, bottom centre (Jeffry 2026-12-08: double tapping the canvas disturbed the swipe turn): its own pointer, so a thumb can swipe while the other hits it; the double tap stays */
+  const el = $('boostbtn'); let litT = 0;
+  el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('lit'); clearTimeout(litT); if (!(Board && Board.watching())) lightRocket(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, e => { e.stopPropagation(); clearTimeout(litT); litT = setTimeout(() => el.classList.remove('lit'), 150); });
+  el.addEventListener('click', e => e.stopPropagation()); el.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
 }
 const PITCH_ON = false, /* the lean control is retired (physics code kept; replays read 0) */ PITCH_DEAD = 14, PITCH_RANGE = 100; // px: dead zone, then full lean
 function turn(r) { if (state === 'run') { if (mat.wait) return; cmd.turn += r; } else yaw += r; } // swipes during the arrival are read (the finger tracking stays live) but do not turn the snail, so nothing piles up and dumps in at once when it lands in play // while not running, turn the snail right away (no ticks to consume cmd)
